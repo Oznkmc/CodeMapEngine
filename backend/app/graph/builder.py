@@ -1,4 +1,4 @@
-from typing import Iterable, Union
+from collections.abc import Iterable
 
 import networkx as nx
 
@@ -58,7 +58,7 @@ class GraphBuilder:
             raise NodeNotFoundError(query)
         return sorted(matches)
 
-    def get_affected_nodes(self, changed_node: Union[str, Iterable[str]]) -> list:
+    def get_affected_nodes(self, changed_node: str | Iterable[str]) -> list:
         """Verilen düğüm(ler) değişirse etkilenen (onlara ulaşan) tüm düğümler."""
         nodes = [changed_node] if isinstance(changed_node, str) else list(changed_node)
         affected = set()
@@ -68,7 +68,7 @@ class GraphBuilder:
             affected |= nx.ancestors(self.graph, node)
         return list(affected - set(nodes))
 
-    def prune_unaffected_nodes(self, changed_node: Union[str, Iterable[str]]):
+    def prune_unaffected_nodes(self, changed_node: str | Iterable[str]):
         nodes = [changed_node] if isinstance(changed_node, str) else list(changed_node)
         nodes_to_keep = set(self.get_affected_nodes(nodes)) | set(nodes)
 

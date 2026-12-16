@@ -1,0 +1,22 @@
+[project]
+name = "codemap-engine"
+version = "0.1.0"
+description = "Çok dilli kod tabanları için statik analiz ve değişiklik etki grafı (API ImpactGuard)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["backend"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+# E/W: stil, F: hatalar (kullanılmayan import vb.), I: import sırası,
+# B: olası hatalar, UP: modern Python sözdizimi
+select = ["E", "W", "F", "I", "B", "UP"]

@@ -79,14 +79,14 @@ def analyze_impact(request: AnalyzeRequest):
             "graph_data": builder.get_graph_summary(),
         }
     except InvalidRepoUrlError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except NodeNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except CloneError as e:
-        raise HTTPException(status_code=502, detail=str(e))
+        raise HTTPException(status_code=502, detail=str(e)) from e
     except Exception:
         traceback.print_exc()  # Hatayı tüm detaylarıyla terminale yazar
-        raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.")
+        raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.") from None
     finally:
         # Klonlanan repo artık gerekmiyor; diskte birikmesin
         if repo_path:

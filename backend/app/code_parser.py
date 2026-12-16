@@ -21,8 +21,8 @@ from __future__ import annotations
 import os
 import re
 from collections import defaultdict
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Callable, Iterator, Optional
 
 import tree_sitter_c_sharp as tscsharp
 import tree_sitter_javascript as tsjavascript
@@ -105,8 +105,8 @@ def short_name(node_id: str) -> str:
 class _Scope:
     """Gezinti sırasında içinde bulunulan sınıf ve fonksiyon (kimlikleriyle)."""
 
-    current_class: Optional[str] = None
-    current_func: Optional[str] = None
+    current_class: str | None = None
+    current_func: str | None = None
     qualname: str = ""  # "Service.run" gibi iç içe ad
 
 
@@ -119,7 +119,7 @@ class _FileContext:
     file_id: str
     lang: str  # "python" | "javascript" | "typescript" | "tsx" | "csharp"
     source: bytes
-    state: "_ParseState"
+    state: _ParseState
 
     def text(self, node: Node) -> str:
         # tree-sitter bayt konumu verir; str yerine bytes üzerinden okumak
@@ -234,7 +234,7 @@ class CodeParser:
                 yield file_path, lang
 
     @staticmethod
-    def _lang_for(file_name: str) -> Optional[str]:
+    def _lang_for(file_name: str) -> str | None:
         lower = file_name.lower()
         if lower.endswith(SKIP_SUFFIXES):
             return None
@@ -463,7 +463,7 @@ class CodeParser:
         seen = {(r["source"], r["target"], r["relation_type"]) for r in relationships}
 
         for source, name, file_id, relation_type, target_kind in state.pending:
-            def keep(ids):
+            def keep(ids, target_kind=target_kind):
                 if target_kind == "classes":
                     return [i for i in ids if i in class_ids]
                 return list(ids)
@@ -490,7 +490,7 @@ class CodeParser:
 
     # --- Import çözümleme -------------------------------------------------
 
-    def _js_import_target(self, ctx: _FileContext, raw: str) -> Optional[str]:
+    def _js_import_target(self, ctx: _FileContext, raw: str) -> str | None:
         """'./components/Header' gibi yolu gerçek dosyaya çevirir; bulunamazsa None."""
         import_path = raw.strip("'\"`")
         if not import_path.startswith("."):  # paket import'larını (react, vb.) atla
@@ -554,7 +554,7 @@ class CodeParser:
                 targets.append(sub_target)
         return targets
 
-    def _py_module_target(self, ctx: _FileContext, module: str, level: int) -> Optional[str]:
+    def _py_module_target(self, ctx: _FileContext, module: str, level: int) -> str | None:
         parts = [p for p in module.split(".") if p]
 
         if level > 0:
@@ -599,7 +599,7 @@ class CodeParser:
         return inside and os.path.isfile(path)
 
     @staticmethod
-    def _function_name_node(node: Node) -> Optional[Node]:
+    def _function_name_node(node: Node) -> Node | None:
         name_node = node.child_by_field_name("name")
         if name_node:
             return name_node
