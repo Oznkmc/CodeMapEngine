@@ -49,7 +49,7 @@ const COL_W = 330;
 const ROW_H = 92;
 const MAX_CHIPS = 8;
 
-const FILE_RE = /\.([cm]?jsx?|[cm]?tsx?|py|cs)$/i;
+const FILE_RE = /\.([cm]?jsx?|[cm]?tsx?|py|cs|java)$/i;
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap');

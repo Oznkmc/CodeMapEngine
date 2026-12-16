@@ -1,0 +1,71 @@
+"""Bir klasörü tarar ve her desteklenen dosyayı ilgili adaptörle LAAST'a çevirir."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+
+from backend.app.laast.adapters import ADAPTER_FACTORIES, LANGUAGES, LanguageAdapter
+from backend.app.laast.model import LProject
+
+# Taranmaması gereken klasörler
+SKIP_DIRS = {
+    "node_modules", ".git", "dist", "build", "coverage",
+    "__pycache__", ".venv", "venv", ".next",
+    "bin", "obj",           # .NET derleme çıktıları
+    "target", ".gradle",    # Maven / Gradle derleme çıktıları
+}
+
+# Bundle/minify dosyalarını elemek için üst boyut sınırı (bayt)
+MAX_FILE_SIZE = 500_000
+
+# Otomatik üretilen ya da yalnızca tür bildirimi içeren dosyalar
+SKIP_SUFFIXES = (".min.js", ".d.ts", ".designer.cs", ".g.cs", ".g.i.cs")
+
+
+def language_for(file_name: str) -> str | None:
+    lower = file_name.lower()
+    if lower.endswith(SKIP_SUFFIXES):
+        return None
+    return LANGUAGES.get(os.path.splitext(lower)[1])
+
+
+def iter_source_files(dir_path: str) -> Iterator[tuple[str, str]]:
+    for root, dirs, files in os.walk(dir_path):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)  # bu klasörlere hiç girme
+        for name in sorted(files):
+            lang = language_for(name)
+            if lang is None:
+                continue
+            path = os.path.join(root, name)
+            try:
+                if os.path.getsize(path) > MAX_FILE_SIZE:
+                    continue
+            except OSError:
+                continue
+            yield path, lang
+
+
+class ProjectBuilder:
+    def __init__(self) -> None:
+        self._adapters: dict[str, LanguageAdapter] = {}
+
+    def adapter(self, language: str) -> LanguageAdapter:
+        if language not in self._adapters:
+            self._adapters[language] = ADAPTER_FACTORIES[language]()
+        return self._adapters[language]
+
+    def build(self, dir_path: str) -> LProject:
+        dir_path = os.path.abspath(dir_path)
+        project = LProject()
+        for file_path, lang in iter_source_files(dir_path):
+            try:
+                with open(file_path, "rb") as f:
+                    source = f.read()
+            except OSError:
+                continue
+            try:
+                project.modules.append(self.adapter(lang).parse(file_path, dir_path, source))
+            except Exception as e:  # tek bir bozuk dosya tüm analizi durdurmasın
+                print(f"[LAAST] {os.path.relpath(file_path, dir_path)} atlandı: {e}")
+        return project
