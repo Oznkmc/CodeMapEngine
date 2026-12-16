@@ -1,11 +1,13 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from typing import List, Dict
+import traceback
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from backend.app.git_fetcher import GitFetcher
-# Yazdığımız asıl motoru (GraphBuilder) API'ye dahil ediyoruz
-from backend.app.graph.builder import GraphBuilder
-from backend.app.code_parser import CodeParser # 1. YENİ EKLENEN SATIR
+from pydantic import BaseModel
+
+from backend.app.code_parser import CodeParser
+from backend.app.git_fetcher import CloneError, GitFetcher, InvalidRepoUrlError
+from backend.app.graph.builder import GraphBuilder, NodeNotFoundError
+
 app = FastAPI(
     title="CodeMap Engine API",
     description="API ImpactGuard & Statik Kod Analiz Motoru",
@@ -15,32 +17,29 @@ app = FastAPI(
 # ==========================================
 # CORS GÜVENLİK AYARLARI
 # ==========================================
-# React uygulamamızın (Frontend) adreslerine özel izin veriyoruz
-origins=[
-     "http://localhost:5173",  # React geliştirme sunucusu
-     "http://127.0.0.1:5173"   # React geliştirme sunucusu (alternatif)
-
+# Geliştirmede Vite proxy kullanıldığı için CORS'a gerek kalmıyor; frontend
+# doğrudan backend'e istek atarsa diye bilinen adreslere izin veriyoruz.
+ORIGINS = [
+    "http://localhost:5173",  # React geliştirme sunucusu
+    "http://127.0.0.1:5173",  # React geliştirme sunucusu (alternatif)
+    "http://localhost:3000",
 ]
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
-    allow_methods=["*"],
+    allow_origins=ORIGINS,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
 
 # ==========================================
 # PYDANTIC ŞEMALARI (Gelen Veri Kalıpları)
 # ==========================================
-class RelationshipParams(BaseModel):
-    source: str
-    target: str
-    relation_type: str = "uses"
-
 class AnalyzeRequest(BaseModel):
     repo_url: str
-    target_node: str = "" # Kullanıcı boş bırakabilir
+    target_node: str = ""  # Kullanıcı boş bırakabilir
+
 
 # ==========================================
 # API UÇ NOKTALARI (Endpoints)
@@ -50,31 +49,45 @@ def health_check():
     """Sunucu durumunu kontrol eder."""
     return {"status": "ok", "message": "CodeMap Engine API başarıyla çalışıyor!"}
 
+
 @app.post("/api/analyze")
 def analyze_impact(request: AnalyzeRequest):
+    repo_path = None
     try:
         # 1. Projeyi İndir
         repo_path = GitFetcher.clone_repository(request.repo_url)
-        
+
         # 2. Gerçek Kodları Tree-sitter ile Oku
-        parser = CodeParser()
-        parsed_data, relationships = parser.parse_directory(repo_path)
-        
-        # 3. Grafiği Oluştur (Boru Hattına Besle)
+        parsed_data, relationships = CodeParser().parse_directory(repo_path)
+
+        # 3. Grafiği Oluştur
         builder = GraphBuilder()
         builder.add_parsed_data(parsed_data)
         for rel in relationships:
             builder.add_relationship(rel["source"], rel["target"], rel["relation_type"])
-            
-        # KULLANICI BİR DÜĞÜM HEDEFLEDİYSE BUDAMA YAP!
-        if request.target_node:
-            builder.prune_unaffected_nodes(request.target_node)
-        
+
+        # 4. Kullanıcı bir düğüm hedeflediyse budama yap
+        focus_nodes = []
+        target = request.target_node.strip()
+        if target:
+            focus_nodes = builder.find_nodes(target)
+            builder.prune_unaffected_nodes(focus_nodes)
+
         return {
-            "message": f"Repo başarıyla analiz edildi!",
-            "graph_data": builder.get_graph_summary()
+            "message": "Repo başarıyla analiz edildi!",
+            "focus_nodes": focus_nodes,
+            "graph_data": builder.get_graph_summary(),
         }
-    except Exception as e:
-        import traceback
-        traceback.print_exc()  # YENİ EKLENDİ: Hatayı tüm detaylarıyla terminale kırmızı yazar
-        return {"message": f"Hata Oluştu: {str(e)}", "graph_data": None}
+    except InvalidRepoUrlError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except NodeNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except CloneError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        traceback.print_exc()  # Hatayı tüm detaylarıyla terminale yazar
+        raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.")
+    finally:
+        # Klonlanan repo artık gerekmiyor; diskte birikmesin
+        if repo_path:
+            GitFetcher.cleanup(repo_path)

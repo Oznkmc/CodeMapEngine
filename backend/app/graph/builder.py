@@ -1,4 +1,20 @@
+from typing import Iterable, Union
+
 import networkx as nx
+
+SYMBOL_SEP = "::"
+
+
+class NodeNotFoundError(KeyError):
+    """Aranan düğüm grafikte yok."""
+
+    def __init__(self, query: str):
+        super().__init__(query)
+        self.query = query
+
+    def __str__(self) -> str:
+        return f"'{self.query}' adında bir düğüm bulunamadı."
+
 
 class GraphBuilder:
     def __init__(self):
@@ -6,27 +22,57 @@ class GraphBuilder:
         self.graph = nx.DiGraph()
 
     def add_parsed_data(self, parsed_data: dict):
+        for file_id in parsed_data.get("files", []):
+            self.graph.add_node(file_id, node_type="file")
+
         for cls_name in parsed_data.get("classes", []):
             self.graph.add_node(cls_name, node_type="class")
-        
+
         for func_name in parsed_data.get("functions", []):
             self.graph.add_node(func_name, node_type="function")
 
     def add_relationship(self, source: str, target: str, relation_type: str = "uses"):
         self.graph.add_edge(source, target, relation_type=relation_type)
 
-    def get_affected_nodes(self, changed_node: str) -> list:
-        affected = nx.ancestors(self.graph, changed_node)
-        return list(affected)
+    def find_nodes(self, query: str) -> list:
+        """Kullanıcının yazdığı adı düğüm kimliklerine çevirir.
 
-    def prune_unaffected_nodes(self, changed_node: str):
-        affected = self.get_affected_nodes(changed_node)
-        nodes_to_keep = set(affected)
-        nodes_to_keep.add(changed_node)
-        
-        for node in list(self.graph.nodes()):
-            if node not in nodes_to_keep:
-                self.graph.remove_node(node)
+        Sırasıyla dener: tam kimlik ("a.py::Service.run"), nitelikli ad
+        ("Service.run"), kısa ad ("run"). Aynı kısa ada sahip birden çok
+        düğüm varsa hepsini döndürür.
+        """
+        query = query.strip()
+        if query in self.graph:
+            return [query]
+
+        matches = []
+        for node in self.graph.nodes:
+            if SYMBOL_SEP not in node:
+                continue
+            qualname = node.split(SYMBOL_SEP, 1)[1]
+            # "run" -> hem "b.py::run" hem "a.py::Service.run"
+            if qualname == query or qualname.endswith("." + query):
+                matches.append(node)
+
+        if not matches:
+            raise NodeNotFoundError(query)
+        return sorted(matches)
+
+    def get_affected_nodes(self, changed_node: Union[str, Iterable[str]]) -> list:
+        """Verilen düğüm(ler) değişirse etkilenen (onlara ulaşan) tüm düğümler."""
+        nodes = [changed_node] if isinstance(changed_node, str) else list(changed_node)
+        affected = set()
+        for node in nodes:
+            if node not in self.graph:
+                raise NodeNotFoundError(node)
+            affected |= nx.ancestors(self.graph, node)
+        return list(affected - set(nodes))
+
+    def prune_unaffected_nodes(self, changed_node: Union[str, Iterable[str]]):
+        nodes = [changed_node] if isinstance(changed_node, str) else list(changed_node)
+        nodes_to_keep = set(self.get_affected_nodes(nodes)) | set(nodes)
+
+        self.graph.remove_nodes_from([n for n in list(self.graph.nodes) if n not in nodes_to_keep])
 
     def get_graph_summary(self) -> dict:
         return {
