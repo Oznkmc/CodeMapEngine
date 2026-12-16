@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -11,7 +11,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 
-const API_URL = 'http://127.0.0.1:8000/api/analyze';
+const API_URL = '/api/analyze';
 const TIMEOUT_MS = 120000; // Büyük repolar için 2 dakika
 
 /* ------------------------------------------------------------------ */
@@ -34,11 +34,12 @@ const RELATIONS = {
   contains: { label: 'içerir', color: '#9AA5B4' },
   has_method: { label: 'metodu', color: '#9AA5B4' },
   imports_file: { label: 'içe aktarır', color: '#1F8A8F' },
+  inherits: { label: 'miras alır', color: '#C2571A' },
   renders_component: { label: 'bileşeni çizer', color: '#A24FC9' },
   uses: { label: 'kullanır', color: '#6B7683' }
 };
 const FALLBACK_RELATION = { label: '', color: '#6B7683' };
-const LEGEND_RELATIONS = ['calls', 'contains', 'imports_file', 'renders_component'];
+const LEGEND_RELATIONS = ['calls', 'contains', 'imports_file', 'inherits', 'uses', 'renders_component'];
 
 const RING_SELECTED = '0 0 0 5px rgba(209, 67, 43, 0.3)';
 const RING_AFFECTED = '0 0 0 3px rgba(209, 67, 43, 0.18)';
@@ -48,7 +49,7 @@ const COL_W = 330;
 const ROW_H = 92;
 const MAX_CHIPS = 8;
 
-const FILE_RE = /\.(jsx?|py)$/;
+const FILE_RE = /\.([cm]?jsx?|[cm]?tsx?|py|cs)$/i;
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap');
@@ -129,14 +130,23 @@ const CSS = `
 /* ------------------------------------------------------------------ */
 /*  Yardımcı fonksiyonlar                                              */
 /* ------------------------------------------------------------------ */
+const SYMBOL_SEP = '::';
+
 function kindOf(id, type) {
-  if (type === 'file' || FILE_RE.test(id)) return 'file';
+  if (type === 'file' || (!id.includes(SYMBOL_SEP) && FILE_RE.test(id))) return 'file';
   if (type === 'class') return 'class';
   if (type === 'function') return 'function';
   return 'unknown';
 }
 
+/**
+ * Düğüm kimliğini görünen ada ve konuma ayırır.
+ *   "src/App.jsx"              -> { name: "App.jsx", dir: "src" }
+ *   "pkg/mod.py::Service.run"  -> { name: "Service.run", dir: "pkg/mod.py" }
+ */
 function splitPath(id) {
+  const sep = id.indexOf(SYMBOL_SEP);
+  if (sep >= 0) return { name: id.slice(sep + SYMBOL_SEP.length), dir: id.slice(0, sep) };
   const i = id.lastIndexOf('/');
   return i >= 0 ? { name: id.slice(i + 1), dir: id.slice(0, i) } : { name: id, dir: '' };
 }
@@ -228,7 +238,10 @@ function computeLayout(ids, links) {
 
 function buildNodeLabel(id, kind, isFocus) {
   const { name, dir } = splitPath(id);
-  const meta = isFocus ? 'Odak düğüm' : kind === 'file' ? dir || 'Dosya' : KINDS[kind].label;
+  let meta;
+  if (isFocus) meta = 'Odak düğüm';
+  else if (kind === 'file') meta = dir || 'Dosya';
+  else meta = dir ? `${KINDS[kind].label} · ${splitPath(dir).name}` : KINDS[kind].label;
   return (
     <div title={id}>
       <div className="cm-name">{name}</div>
@@ -237,18 +250,80 @@ function buildNodeLabel(id, kind, isFocus) {
   );
 }
 
+/** Ham grafikten ekrandaki (React Flow) düğüm ve kenarları üretir. */
+function buildFlow(graph, showIsolated) {
+  if (!graph) return { nodes: [], edges: [] };
+
+  const { nodeMap, edgeList, focusIds } = graph;
+
+  const degree = new Map();
+  edgeList.forEach(([s, t]) => {
+    degree.set(String(s), (degree.get(String(s)) || 0) + 1);
+    degree.set(String(t), (degree.get(String(t)) || 0) + 1);
+  });
+
+  let ids = Array.from(nodeMap.keys());
+  const hasConnected = ids.some((id) => degree.get(id) > 0);
+  if (!showIsolated && hasConnected) {
+    ids = ids.filter((id) => degree.get(id) > 0 || focusIds.has(id));
+  }
+  const idSet = new Set(ids);
+
+  const seen = new Set();
+  const links = [];
+  const edges = [];
+  edgeList.forEach(([source, target, attrs]) => {
+    const s = String(source);
+    const t = String(target);
+    const relation = attrs?.relation_type ?? 'uses';
+    const key = `${s}|${t}|${relation}`;
+    if (!idSet.has(s) || !idSet.has(t) || seen.has(key)) return;
+    seen.add(key);
+    links.push([s, t]);
+    edges.push({ id: `e-${key}`, source: s, target: t, type: 'smoothstep', data: { relation } });
+  });
+
+  const positions = computeLayout(ids, links);
+
+  const nodes = ids.map((id) => {
+    const isFocus = focusIds.has(id);
+    const baseKind = kindOf(id, nodeMap.get(id));
+    const kind = isFocus ? 'focus' : baseKind;
+    const k = KINDS[kind];
+    return {
+      id,
+      position: positions.get(id) || { x: 0, y: 0 },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+      data: { kind, baseKind, label: buildNodeLabel(id, baseKind, isFocus) },
+      style: {
+        width: NODE_W,
+        padding: '9px 12px',
+        textAlign: 'left',
+        borderRadius: 10,
+        borderStyle: 'solid',
+        borderWidth: '1px 1px 1px 6px',
+        borderColor: k.color,
+        background: k.bg,
+        color: isFocus ? '#fff' : INK,
+        boxShadow: isFocus ? RING_SELECTED : '0 1px 2px rgba(20, 32, 46, 0.1)'
+      }
+    };
+  });
+
+  return { nodes, edges };
+}
+
 /* ------------------------------------------------------------------ */
 /*  Ana bileşen                                                        */
 /* ------------------------------------------------------------------ */
 function Flow() {
   const { fitView } = useReactFlow();
-  // fitView'u ref'te tutuyoruz: efekt bağımlılığına girip gereksiz yeniden çalışmasın
-  const fitViewRef = useRef(fitView);
-  fitViewRef.current = fitView;
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges] = useState([]);
-  const [graph, setGraph] = useState(null); // { nodeMap, edgeList, focusId }
+  const [graph, setGraph] = useState(null); // { nodeMap, edgeList, focusIds }
+  const [fitRequest, setFitRequest] = useState(0); // arttıkça harita ekrana sığdırılır
   const [selectedId, setSelectedId] = useState(null);
   const [showIsolated, setShowIsolated] = useState(false);
 
@@ -256,6 +331,14 @@ function Flow() {
   const [targetNode, setTargetNode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Grafik veya görünüm seçeneği değişince düğümleri yeniden yerleştir
+  const showGraph = (nextGraph, nextShowIsolated) => {
+    const flow = buildFlow(nextGraph, nextShowIsolated);
+    setNodes(flow.nodes);
+    setEdges(flow.edges);
+    setFitRequest((n) => n + 1);
+  };
 
   const handleAnalyzeClick = async () => {
     if (loading) return;
@@ -295,7 +378,7 @@ function Flow() {
 
       const edgeList = Array.isArray(graphData.edge_list) ? graphData.edge_list : [];
 
-      // networkx, add_edge ile eklenen düğümlere node_type vermez; eksikleri kenarlardan tamamlıyoruz.
+      // Güvenlik ağı: node_type taşımayan düğümleri kenarlardan tamamlıyoruz.
       const nodeMap = new Map();
       graphData.node_list.forEach(([id, attrs]) => {
         nodeMap.set(String(id), attrs?.node_type ?? 'unknown');
@@ -305,8 +388,12 @@ function Flow() {
         if (!nodeMap.has(String(target))) nodeMap.set(String(target), 'unknown');
       });
 
+      const focusIds = new Set((Array.isArray(data.focus_nodes) ? data.focus_nodes : []).map(String));
+      const nextGraph = { nodeMap, edgeList, focusIds };
+
       setSelectedId(null);
-      setGraph({ nodeMap, edgeList, focusId: targetNode.trim() });
+      setGraph(nextGraph);
+      showGraph(nextGraph, showIsolated);
     } catch (err) {
       console.error('Analiz hatası:', err);
 
@@ -324,77 +411,12 @@ function Flow() {
     }
   };
 
-  // Ham grafikten ekrandaki düğüm ve kenarları üret
+  // Yeni yerleşimden sonra haritayı ekrana sığdır
   useEffect(() => {
-    if (!graph) {
-      setNodes([]);
-      setEdges([]);
-      return undefined;
-    }
-
-    const { nodeMap, edgeList, focusId } = graph;
-
-    const degree = new Map();
-    edgeList.forEach(([s, t]) => {
-      degree.set(String(s), (degree.get(String(s)) || 0) + 1);
-      degree.set(String(t), (degree.get(String(t)) || 0) + 1);
-    });
-
-    let ids = Array.from(nodeMap.keys());
-    const hasConnected = ids.some((id) => degree.get(id) > 0);
-    if (!showIsolated && hasConnected) {
-      ids = ids.filter((id) => degree.get(id) > 0 || id === focusId);
-    }
-    const idSet = new Set(ids);
-
-    const seen = new Set();
-    const links = [];
-    const flowEdges = [];
-    edgeList.forEach(([source, target, attrs]) => {
-      const s = String(source);
-      const t = String(target);
-      const relation = attrs?.relation_type ?? 'uses';
-      const key = `${s}|${t}|${relation}`;
-      if (!idSet.has(s) || !idSet.has(t) || seen.has(key)) return;
-      seen.add(key);
-      links.push([s, t]);
-      flowEdges.push({ id: `e-${key}`, source: s, target: t, type: 'smoothstep', data: { relation } });
-    });
-
-    const positions = computeLayout(ids, links);
-
-    const flowNodes = ids.map((id) => {
-      const isFocus = id === focusId;
-      const baseKind = kindOf(id, nodeMap.get(id));
-      const kind = isFocus ? 'focus' : baseKind;
-      const k = KINDS[kind];
-      return {
-        id,
-        position: positions.get(id) || { x: 0, y: 0 },
-        sourcePosition: Position.Right,
-        targetPosition: Position.Left,
-        data: { kind, baseKind, label: buildNodeLabel(id, baseKind, isFocus) },
-        style: {
-          width: NODE_W,
-          padding: '9px 12px',
-          textAlign: 'left',
-          borderRadius: 10,
-          borderStyle: 'solid',
-          borderWidth: '1px 1px 1px 6px',
-          borderColor: k.color,
-          background: k.bg,
-          color: isFocus ? '#fff' : INK,
-          boxShadow: isFocus ? RING_SELECTED : '0 1px 2px rgba(20, 32, 46, 0.1)'
-        }
-      };
-    });
-
-    setNodes(flowNodes);
-    setEdges(flowEdges);
-
-    const timer = setTimeout(() => fitViewRef.current({ padding: 0.2, duration: 500 }), 60);
+    if (fitRequest === 0) return undefined;
+    const timer = setTimeout(() => fitView({ padding: 0.2, duration: 500 }), 60);
     return () => clearTimeout(timer);
-  }, [graph, showIsolated, setNodes]);
+  }, [fitRequest, fitView]);
 
   // Esc tuşu seçimi kaldırır
   useEffect(() => {
@@ -515,7 +537,10 @@ function Flow() {
               <input
                 type="checkbox"
                 checked={showIsolated}
-                onChange={(e) => setShowIsolated(e.target.checked)}
+                onChange={(e) => {
+                  setShowIsolated(e.target.checked);
+                  showGraph(graph, e.target.checked);
+                }}
               />
               Bağlantısız düğümleri göster
             </label>
