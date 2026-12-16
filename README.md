@@ -89,6 +89,20 @@ npm install
 
 ## Çalıştırma
 
+### Tek komutla
+
+Proje klasöründeki `baslat.cmd` dosyasına çift tıklayın ya da:
+
+```powershell
+.\baslat.cmd
+```
+
+Betik (`baslat.ps1`) eksikse kurulumu yapar, backend ile frontend'i ayrı
+pencerelerde başlatır ve hazır olunca tarayıcıyı açar. Durdurmak için açılan
+"CodeMap backend" ve "CodeMap frontend" pencerelerini kapatın.
+
+### Elle
+
 İki ayrı terminalde:
 
 ```powershell
