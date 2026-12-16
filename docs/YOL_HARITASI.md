@@ -80,6 +80,8 @@ GitHub repo / yerel klasör / git diff
 
 ### Faz 1 — LAAST ara katmanı (5 – 25 Oca, 3 hafta)
 
+> ✅ **Tamamlandı (17 Ara 2026).** `backend/app/laast/`: şema, Python / JS-TS / C# / Java adaptörleri, bağlayıcı, JSON + CLI. 8 gerçek kod tabanında eski çıktıyla karşılaştırıldı: düğümler birebir aynı; JS/TS kenarları birebir aynı; farklar yalnızca bilinçli iyileştirmeler (Python kalıtım/tür ipuçları, C# dönüş türleri, fonksiyon içindeki sınıfların sahipliği).
+
 Tezin teorik çekirdeği; Curtis (2022) ve LARA'daki "sanal AST" fikrinin bu projedeki karşılığı.
 
 1. **Şemayı tanımla** (`backend/app/laast/model.py`, dataclass veya Pydantic):

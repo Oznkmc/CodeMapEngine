@@ -15,7 +15,8 @@ düğüme bağımlı olan her şeyi vurgular.
 | Python | `.py` | içerir, çağırır, içe aktarır, miras alır, kullanır |
 | JavaScript / React | `.js` `.jsx` `.mjs` `.cjs` | yukarıdakiler + `require()`, bileşeni çizer (JSX) |
 | TypeScript | `.ts` `.tsx` `.mts` `.cts` | yukarıdakiler + tür kullanımı |
-| C# | `.cs` | yukarıdakiler + `namespace` / `using` görünürlüğü |
+| C# | `.cs` | yukarıdakiler + `namespace` / `using` görünürlüğü, attribute'lar |
+| Java | `.java` | yukarıdakiler + `package` / `import` görünürlüğü, annotation'lar |
 
 ## Mimari
 
@@ -26,7 +27,13 @@ GitHub adresi
 GitFetcher     backend/app/git_fetcher.py    repoyu geçici klasöre klonlar (depth=1)
    │
    ▼
-CodeParser     backend/app/code_parser.py    Tree-sitter ile ayrıştırır → düğümler + ilişkiler
+Adaptörler     backend/app/laast/adapters/   dil başına Tree-sitter ağacı → LAAST
+   │
+   ▼
+LAAST          backend/app/laast/model.py    dilden bağımsız ortak şema
+   │
+   ▼
+Bağlayıcı      backend/app/laast/linker.py   kısa adları gerçek düğümlere bağlar → ilişkiler
    │
    ▼
 GraphBuilder   backend/app/graph/builder.py  NetworkX yönlü grafı, etki yarıçapı, budama
@@ -40,6 +47,30 @@ React Flow     frontend/src/App.jsx          grafı çizer, etkilenen düğümle
 
 Düğüm kimlikleri benzersizdir: `src/App.jsx` (dosya), `pkg/mod.py::Service`
 (sınıf), `pkg/mod.py::Service.run` (metot).
+
+### LAAST (Dilden Bağımsız Soyut Sözdizimi Ağacı)
+
+Her dil adaptörü kendi sözdizimi ağacını aynı şemaya çevirir; sonraki
+adımlar hangi dilden geldiğini bilmez:
+
+| LAAST düğümü | Python | TypeScript | C# | Java |
+|---|---|---|---|---|
+| `LType` | `class` | `class`, `interface`, `enum` | `class`, `interface`, `record`, `struct`, `enum` | `class`, `interface`, `record`, `enum` |
+| `LFunction` | `def` | fonksiyon, metot, `const f = () =>` | metot, constructor, yerel fonksiyon | metot, constructor |
+| `LAnnotation` | `@decorator(...)` | `@Decorator(...)` | `[Attribute(...)]` | `@Annotation(...)` |
+| `LField` / `LParameter` | `x: int = 0` | `x: User` | property, field | field, record bileşeni |
+| `LReference` | çağrı, kalıtım, tür ipucu | çağrı, `new`, kalıtım, tür, JSX | çağrı, `new`, kalıtım, tür | çağrı, `new`, kalıtım, tür |
+| `LImport` | `import` / `from` | `import` / `require` | `using` | `import` |
+
+Aynı program dört dilde yazıldığında aynı LAAST ve aynı graf üretildiği
+`tests/test_laast.py::LanguageAgnosticTests` ile doğrulanır.
+
+Bir klasörün LAAST'ını görmek için:
+
+```powershell
+python -m backend.app.laast <klasör>                # özet istatistik
+python -m backend.app.laast <klasör> -o laast.json  # tam LAAST (JSON)
+```
 
 ## Kurulum
 
