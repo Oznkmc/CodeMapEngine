@@ -1,8 +1,13 @@
 # Python
 __pycache__/
 *.py[cod]
+.venv/
 venv/
 env/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Node / React
 node_modules/
