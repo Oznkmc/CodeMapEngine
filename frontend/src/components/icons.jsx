@@ -1,0 +1,48 @@
+/** Küçük, bağımlılıksız çizgi ikonlar (24x24, currentColor). */
+
+function Icon({ size = 16, children, ...rest }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const SearchIcon = (p) => (
+  <Icon {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icon>
+);
+export const FileIcon = (p) => (
+  <Icon {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Icon>
+);
+export const ChevronRight = (p) => <Icon {...p}><path d="m9 6 6 6-6 6" /></Icon>;
+export const ChevronDown = (p) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
+export const CloseIcon = (p) => <Icon {...p}><path d="M18 6 6 18M6 6l12 12" /></Icon>;
+export const ExpandIcon = (p) => (
+  <Icon {...p}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></Icon>
+);
+export const CollapseIcon = (p) => (
+  <Icon {...p}><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></Icon>
+);
+export const FitIcon = (p) => (
+  <Icon {...p}><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" /></Icon>
+);
+export const ZapIcon = (p) => <Icon {...p}><path d="M13 2 3 14h9l-1 8 10-12h-9z" /></Icon>;
+export const LogoMark = ({ size = 28 }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8" fill="#101828" />
+    <path d="M9 11h6M9 21h6M17 16h6" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M15 11c3 0 2 5 2 5s1 5-2 5" stroke="#818CF8" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+    <circle cx="23" cy="16" r="2.6" fill="#E5484D" />
+  </svg>
+);

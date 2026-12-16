@@ -1,0 +1,30 @@
+/** Görsel kimlik: düğüm türleri ve ilişki türleri için tek kaynak. */
+
+export const KINDS = {
+  file: { label: 'Dosya', short: 'D', color: '#0E7490', bg: '#ECFEFF' },
+  class: { label: 'Sınıf', short: 'S', color: '#7C3AED', bg: '#F5F3FF' },
+  function: { label: 'Fonksiyon', short: 'ƒ', color: '#B45309', bg: '#FFFBEB' },
+  unknown: { label: 'Tanımsız', short: '?', color: '#667085', bg: '#F2F4F7' }
+};
+
+export const RELATIONS = {
+  calls: { label: 'çağırır', inverse: 'çağıranlar', color: '#2563EB' },
+  uses: { label: 'kullanır', inverse: 'kullananlar', color: '#64748B' },
+  inherits: { label: 'miras alır', inverse: 'miras alanlar', color: '#C2410C' },
+  imports_file: { label: 'içe aktarır', inverse: 'içe aktaranlar', color: '#0E7490' },
+  renders_component: { label: 'bileşeni çizer', inverse: 'çizenler', color: '#A21CAF' },
+  contains: { label: 'içerir', inverse: 'içerenler', color: '#98A2B3' }
+};
+
+export const FALLBACK_RELATION = { label: 'ilişki', inverse: 'ilişkili', color: '#64748B' };
+
+export const relationInfo = (r) => RELATIONS[r] || FALLBACK_RELATION;
+
+export const IMPACT_COLOR = '#E5484D';
+export const ACCENT = '#4F46E5';
+
+export const EXAMPLE_REPOS = [
+  { url: 'https://github.com/pallets/itsdangerous', label: 'itsdangerous', lang: 'Python' },
+  { url: 'https://github.com/sindresorhus/ky', label: 'ky', lang: 'TypeScript' },
+  { url: 'https://github.com/spring-guides/gs-rest-service', label: 'gs-rest-service', lang: 'Java' }
+];

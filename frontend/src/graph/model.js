@@ -1,0 +1,137 @@
+/**
+ * API yanıtını arayüzün kullandığı modele çevirir.
+ *
+ * Düğüm kimlikleri:  "src/App.jsx"  (dosya)  ·  "pkg/mod.py::Service.run"  (sembol)
+ * Kenar yönü:        kaynak -> hedef  =  "kaynak, hedefe bağımlıdır"
+ */
+
+export const SEP = '::';
+
+const LANG_BY_EXT = {
+  py: 'Python',
+  js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript',
+  ts: 'TypeScript', tsx: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript',
+  cs: 'C#',
+  java: 'Java'
+};
+
+export function fileOf(id) {
+  const i = id.indexOf(SEP);
+  return i >= 0 ? id.slice(0, i) : id;
+}
+
+export function languageOf(fileId) {
+  const ext = fileId.split('.').pop().toLowerCase();
+  return LANG_BY_EXT[ext] || 'Diğer';
+}
+
+/** "pkg/mod.py::Service.run" -> sınıf ise üyesi olduğu sınıfın kimliği. */
+export function parentSymbolOf(id) {
+  const sep = id.indexOf(SEP);
+  if (sep < 0) return null;
+  const dot = id.lastIndexOf('.');
+  return dot > sep ? id.slice(0, dot) : null;
+}
+
+function describe(id, type) {
+  const file = fileOf(id);
+  const isFile = file === id;
+  const slash = file.lastIndexOf('/');
+  const fileName = slash >= 0 ? file.slice(slash + 1) : file;
+  const dir = slash >= 0 ? file.slice(0, slash) : '';
+  if (isFile) {
+    return { id, kind: 'file', file, name: fileName, qualname: fileName, fileName, dir, lang: languageOf(file) };
+  }
+  const qualname = id.slice(id.indexOf(SEP) + SEP.length);
+  const kind = type === 'class' || type === 'function' ? type : 'unknown';
+  return {
+    id, kind, file, name: qualname.split('.').pop(), qualname, fileName, dir, lang: languageOf(file)
+  };
+}
+
+export function buildModel(data) {
+  const graph = data.graph_data;
+  if (!graph || !Array.isArray(graph.node_list)) {
+    throw new Error(data.message || 'Sunucu yanıtında graf verisi yok.');
+  }
+
+  const nodes = new Map();
+  graph.node_list.forEach(([id, attrs]) => nodes.set(String(id), describe(String(id), attrs?.node_type)));
+
+  const edges = [];
+  const seen = new Set();
+  (graph.edge_list || []).forEach(([s, t, attrs]) => {
+    const source = String(s);
+    const target = String(t);
+    const relation = attrs?.relation_type ?? 'uses';
+    const key = `${source}|${target}|${relation}`;
+    if (source === target || seen.has(key)) return;
+    seen.add(key);
+    [source, target].forEach((id) => {
+      if (!nodes.has(id)) nodes.set(id, describe(id, 'unknown'));
+    });
+    edges.push({ source, target, relation });
+  });
+
+  // Dosyalar ve içerdikleri semboller (dosya düğümü gelmemiş olsa bile)
+  const files = new Map();
+  nodes.forEach((n) => {
+    if (!files.has(n.file)) files.set(n.file, []);
+    if (n.kind !== 'file') files.get(n.file).push(n.id);
+  });
+  files.forEach((_, fileId) => {
+    if (!nodes.has(fileId)) nodes.set(fileId, describe(fileId, 'file'));
+  });
+
+  const outgoing = new Map();
+  const incoming = new Map();
+  nodes.forEach((_, id) => {
+    outgoing.set(id, []);
+    incoming.set(id, []);
+  });
+  edges.forEach((e) => {
+    outgoing.get(e.source).push(e);
+    incoming.get(e.target).push(e);
+  });
+
+  // Özet
+  const kindCounts = { file: 0, class: 0, function: 0, unknown: 0 };
+  nodes.forEach((n) => { kindCounts[n.kind] += 1; });
+  const relationCounts = {};
+  edges.forEach((e) => { relationCounts[e.relation] = (relationCounts[e.relation] || 0) + 1; });
+  const languageCounts = {};
+  files.forEach((_, fileId) => {
+    const lang = languageOf(fileId);
+    languageCounts[lang] = (languageCounts[lang] || 0) + 1;
+  });
+
+  // En çok bağımlı olunan yapılar ("içerir" hariç)
+  const hotspots = Array.from(nodes.values())
+    .map((n) => ({
+      id: n.id,
+      dependents: new Set(incoming.get(n.id).filter((e) => e.relation !== 'contains').map((e) => e.source)).size
+    }))
+    .filter((h) => h.dependents > 0)
+    .sort((a, b) => b.dependents - a.dependents || a.id.localeCompare(b.id))
+    .slice(0, 6);
+
+  return {
+    nodes,
+    edges,
+    files,
+    outgoing,
+    incoming,
+    focusIds: new Set((data.focus_nodes || []).map(String)),
+    stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
+    hotspots
+  };
+}
+
+/** Bir düğüm ve onun içindekiler: dosya -> tüm sembolleri, sınıf -> üyeleri. */
+export function membersOf(model, id) {
+  const node = model.nodes.get(id);
+  if (!node) return [id];
+  if (node.kind === 'file') return [id, ...model.files.get(id)];
+  const prefix = `${id}.`;
+  return [id, ...model.files.get(node.file).filter((s) => s.startsWith(prefix))];
+}
