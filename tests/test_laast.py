@@ -481,6 +481,34 @@ class LanguageAgnosticTests(unittest.TestCase):
                 self.assertEqual(graph, ref_graph)
 
 
+class LinkerQualifiedCallTests(unittest.TestCase):
+    def test_call_on_other_object_does_not_resolve_to_caller(self):
+        # Denetleyicideki create, servisin aynı adlı metodunu çağırıyor (Train Ticket'taki desen)
+        _, _, edges = build({
+            "api/OrderController.java": """
+                package api;
+                import svc.OrderService;
+                public class OrderController {
+                    private OrderService orderService;
+                    public Object create(Object o) { return ok(orderService.create(o)); }
+                    public Object again(Object o) { return this.create(o); }
+                }
+            """,
+            "svc/OrderService.java": """
+                package svc;
+                public class OrderService { public Object create(Object o) { return o; } }
+            """,
+        })
+        calls = {(s, t) for s, t, r in edges if r == "calls"}
+        self.assertIn(("api/OrderController.java::OrderController.create",
+                       "svc/OrderService.java::OrderService.create"), calls)
+        # this.create() hâlâ kendi sınıfındaki metoda bağlanır
+        self.assertIn(("api/OrderController.java::OrderController.again",
+                       "api/OrderController.java::OrderController.create"), calls)
+        self.assertNotIn(("api/OrderController.java::OrderController.again",
+                          "svc/OrderService.java::OrderService.create"), calls)
+
+
 class SerializationAndCliTests(unittest.TestCase):
     def test_to_dict_is_json_and_has_stats(self):
         project, _, _ = build(SAME_PROGRAM["java"])

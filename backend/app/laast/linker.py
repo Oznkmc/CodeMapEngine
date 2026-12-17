@@ -10,6 +10,10 @@ Kısa adla yapılan kullanımları (LReference) gerçek düğüm kimliklerine ba
        (TypeScript'teki axios.get, Java'daki bir get metoduna bağlanmaz; diller
        arası bağlar yalnızca bileşen katmanının calls_api kenarlarıyla kurulur)
 Hiçbirine uymayanlar (print, len, console.log, dış kütüphaneler) grafa eklenmez.
+
+Başka bir nesne üzerinden yapılan çağrı (``service.create()``) çağıranın
+kendisine çözülmez: denetleyicideki ``create`` metodu servisin aynı adlı
+metodunu çağırdığında aynı dosyadaki tanım yerine servisinki bulunur.
 """
 
 from __future__ import annotations
@@ -27,6 +31,9 @@ from backend.app.laast.model import (
 
 # Birbirini doğrudan çağırabilen diller
 LANGUAGE_FAMILY = {"javascript": "js", "typescript": "js", "tsx": "js"}
+
+# Nesnenin kendisini gösteren niteleyiciler: this.run() çağıranın sınıfında aranır
+SELF_QUALIFIERS = {"", "this", "self", "cls"}
 
 # Referans türü -> (graf ilişkisi, hedef yalnızca tür olabilir mi?)
 RELATION_FOR = {
@@ -88,7 +95,9 @@ def link(project: LProject) -> tuple[dict, list]:
         for container in iter_containers(module):
             for ref in container.references:
                 relation_type, types_only = RELATION_FOR[ref.kind]
-                for target in resolver.resolve(module.id, ref.name, types_only=types_only):
+                exclude = container.id if ref.qualifier not in SELF_QUALIFIERS else None
+                for target in resolver.resolve(module.id, ref.name, types_only=types_only,
+                                               exclude=exclude):
                     add_edge(container.id, target, relation_type)
 
     return {"files": files, "classes": classes, "functions": functions}, edges
@@ -122,9 +131,11 @@ class NameResolver:
         self.visible = _visible_files(project, module_imports)
         self.family = {m.id: LANGUAGE_FAMILY.get(m.language, m.language) for m in project.modules}
 
-    def resolve(self, module_id: str, name: str, types_only: bool = True) -> list[str]:
+    def resolve(self, module_id: str, name: str, types_only: bool = True,
+                exclude: str | None = None) -> list[str]:
+        """``exclude``: aday sayılmayacak kimlik (başka nesne üzerinden çağıran metot)."""
         def keep(ids):
-            return [i for i in ids if i in self.class_ids] if types_only else list(ids)
+            return [i for i in ids if (not types_only or i in self.class_ids) and i != exclude]
 
         targets = keep(self.by_file.get(module_id, {}).get(name, []))
         if not targets:
