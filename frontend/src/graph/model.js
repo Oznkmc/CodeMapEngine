@@ -3,10 +3,17 @@
  *
  * Düğüm kimlikleri:  "src/App.jsx"  (dosya)  ·  "pkg/mod.py::Service.run"  (sembol)
  *                    "pkg/api.py::GET /users/{id}"  (uç nokta)
+ *                    "db:orders" / "db:order-service/orders"  (tablo)  ·  "db:orders::status"  (kolon)
+ * Tablolar dosya gibi en üst düzey kaplardır; kolonları da sembolleri gibi içlerindedir.
  * Kenar yönü:        kaynak -> hedef  =  "kaynak, hedefe bağımlıdır"
  */
 
 export const SEP = '::';
+const DB = 'db:';
+export const DATABASE_LANG = 'Veritabanı';
+
+/** Dosya ya da tablo: başka bir düğümün içinde olmayan en üst düzey düğüm. */
+export const isTopLevel = (n) => n.id === n.file;
 
 const LANG_BY_EXT = {
   py: 'Python',
@@ -22,6 +29,7 @@ export function fileOf(id) {
 }
 
 export function languageOf(fileId) {
+  if (fileId.startsWith(DB)) return DATABASE_LANG;
   const ext = fileId.split('.').pop().toLowerCase();
   return LANG_BY_EXT[ext] || 'Diğer';
 }
@@ -39,9 +47,25 @@ function describe(id, attrs = {}) {
   const type = attrs.node_type;
   const file = fileOf(id);
   const isFile = file === id;
-  const slash = file.lastIndexOf('/');
-  const fileName = slash >= 0 ? file.slice(slash + 1) : file;
-  const dir = slash >= 0 ? file.slice(0, slash) : '';
+  const isDb = file.startsWith(DB);
+  const path = isDb ? file.slice(DB.length) : file;
+  const slash = path.lastIndexOf('/');
+  const fileName = slash >= 0 ? path.slice(slash + 1) : path;
+  const dir = slash >= 0 ? path.slice(0, slash) : '';
+  if (isDb && isFile) {
+    const name = attrs.name || fileName;
+    return {
+      id, kind: 'table', file, name, qualname: name, fileName: name, dir, lang: DATABASE_LANG,
+      store: attrs.store || 'sql', framework: attrs.framework || '', inferred: Boolean(attrs.inferred)
+    };
+  }
+  if (isDb) {
+    const name = attrs.name || id.slice(id.indexOf(SEP) + SEP.length);
+    return {
+      id, kind: 'column', file, name, qualname: name, fileName, dir, lang: DATABASE_LANG, role: null,
+      columnType: attrs.type || '', primaryKey: Boolean(attrs.primary_key)
+    };
+  }
   if (isFile) {
     return { id, kind: 'file', file, name: fileName, qualname: fileName, fileName, dir, lang: languageOf(file) };
   }
@@ -85,7 +109,7 @@ export function buildModel(data) {
   const files = new Map();
   nodes.forEach((n) => {
     if (!files.has(n.file)) files.set(n.file, []);
-    if (n.kind !== 'file') files.get(n.file).push(n.id);
+    if (!isTopLevel(n)) files.get(n.file).push(n.id);
   });
   files.forEach((_, fileId) => {
     if (!nodes.has(fileId)) nodes.set(fileId, describe(fileId));
@@ -103,13 +127,14 @@ export function buildModel(data) {
   });
 
   // Özet
-  const kindCounts = { file: 0, class: 0, function: 0, endpoint: 0, unknown: 0 };
+  const kindCounts = { file: 0, class: 0, function: 0, endpoint: 0, table: 0, column: 0, unknown: 0 };
   nodes.forEach((n) => { kindCounts[n.kind] += 1; });
   const relationCounts = {};
   edges.forEach((e) => { relationCounts[e.relation] = (relationCounts[e.relation] || 0) + 1; });
   const languageCounts = {};
   files.forEach((_, fileId) => {
     const lang = languageOf(fileId);
+    if (lang === DATABASE_LANG) return; // dil çubuğu yalnızca kaynak dosyaları gösterir
     languageCounts[lang] = (languageCounts[lang] || 0) + 1;
   });
 
@@ -131,6 +156,7 @@ export function buildModel(data) {
     incoming,
     focusIds: new Set((data.focus_nodes || []).map(String)),
     api: data.api || null,
+    database: data.database || null,
     stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
     hotspots
   };
@@ -140,7 +166,7 @@ export function buildModel(data) {
 export function membersOf(model, id) {
   const node = model.nodes.get(id);
   if (!node) return [id];
-  if (node.kind === 'file') return [id, ...model.files.get(id)];
+  if (isTopLevel(node)) return [id, ...model.files.get(id)];
   const prefix = `${id}.`;
   return [id, ...model.files.get(node.file).filter((s) => s.startsWith(prefix))];
 }

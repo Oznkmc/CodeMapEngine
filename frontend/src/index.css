@@ -227,6 +227,9 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
   color: #0e7490; background: #ecfeff; border-radius: 8px;
 }
 
+.cm-table .cm-file-icon { color: #be185d; background: #fdf2f8; }
+.cm-hint-small { margin-top: 6px; font-size: 11px; }
+
 .cm-toggle {
   display: inline-flex; align-items: center; gap: 2px; flex: none; height: 26px; padding: 0 6px 0 8px;
   font-size: 11.5px; font-weight: 600; color: var(--text-2);

@@ -1,6 +1,6 @@
 import { Handle, Position } from 'reactflow';
 import { KINDS, methodColor } from '../theme.js';
-import { ChevronDown, ChevronRight, FileIcon } from './icons.jsx';
+import { ChevronDown, ChevronRight, DatabaseIcon, FileIcon } from './icons.jsx';
 
 /*
  * Düğüm durumları (data.state):
@@ -14,6 +14,19 @@ function Handles() {
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
   );
+}
+
+/** Dosya ya da tablo başlığının ikonu ve alt satırı. */
+function containerLook(info) {
+  if (info.kind === 'table') {
+    const store = info.store === 'mongodb' ? 'koleksiyon' : 'tablo';
+    return {
+      Icon: DatabaseIcon,
+      className: ' cm-table',
+      meta: `${store}${info.dir ? ` · ${info.dir}` : ''}${info.inferred ? ' · SQL\'den' : ''}`
+    };
+  }
+  return { Icon: FileIcon, className: '', meta: null };
 }
 
 function ToggleButton({ open, count, onClick }) {
@@ -37,13 +50,14 @@ function ToggleButton({ open, count, onClick }) {
 /** Kapalı dosya: tek kutu. */
 export function FileNode({ data }) {
   const { info, state, symbolCount, affectedInside, focus, onToggle } = data;
+  const look = containerLook(info);
   return (
-    <div className={`cm-node cm-file is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+    <div className={`cm-node cm-file${look.className} is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
       <Handles />
-      <span className="cm-file-icon"><FileIcon size={16} /></span>
+      <span className="cm-file-icon"><look.Icon size={16} /></span>
       <div className="cm-node-text">
         <div className="cm-node-name">{info.fileName}</div>
-        <div className="cm-node-meta">{info.dir || 'kök dizin'}</div>
+        <div className="cm-node-meta">{look.meta ?? (info.dir || 'kök dizin')}</div>
       </div>
       {symbolCount > 0 && <ToggleButton open={false} count={symbolCount} onClick={() => onToggle(info.id)} />}
       {affectedInside > 0 && (
@@ -58,15 +72,16 @@ export function FileNode({ data }) {
 /** Açık dosya: sembolleri içeren çerçeve. */
 export function GroupNode({ data }) {
   const { info, state, symbolCount, visibleCount, focus, onToggle } = data;
+  const look = containerLook(info);
   return (
-    <div className={`cm-group is-${state}${focus ? ' is-focus' : ''}`}>
+    <div className={`cm-group${look.className} is-${state}${focus ? ' is-focus' : ''}`}>
       <Handles />
       <div className="cm-group-header" title={info.id}>
-        <span className="cm-file-icon"><FileIcon size={15} /></span>
+        <span className="cm-file-icon"><look.Icon size={15} /></span>
         <div className="cm-node-text">
           <div className="cm-node-name">{info.fileName}</div>
           <div className="cm-node-meta">
-            {info.dir || 'kök dizin'} · {info.lang}
+            {look.meta ?? `${info.dir || 'kök dizin'} · ${info.lang}`}
             {visibleCount < symbolCount ? ` · ${visibleCount}/${symbolCount} gösteriliyor` : ''}
           </div>
         </div>
@@ -91,7 +106,23 @@ function EndpointBody({ info }) {
   );
 }
 
-/** Sınıf, fonksiyon ya da uç nokta. */
+/** Tablo kolonu: ad, tür, birincil anahtar. */
+function ColumnBody({ info }) {
+  const kind = KINDS.column;
+  return (
+    <>
+      <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>
+        {info.primaryKey ? 'PK' : kind.short}
+      </span>
+      <div className="cm-node-text">
+        <div className="cm-node-name cm-mono">{info.name}</div>
+        <div className="cm-node-meta">{info.columnType || 'kolon'}{info.primaryKey ? ' · birincil anahtar' : ''}</div>
+      </div>
+    </>
+  );
+}
+
+/** Sınıf, fonksiyon, uç nokta ya da kolon. */
 export function SymbolNode({ data }) {
   const { info, state, focus } = data;
   if (info.kind === 'endpoint') {
@@ -99,6 +130,14 @@ export function SymbolNode({ data }) {
       <div className={`cm-node cm-symbol cm-endpoint is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
         <Handles />
         <EndpointBody info={info} />
+      </div>
+    );
+  }
+  if (info.kind === 'column') {
+    return (
+      <div className={`cm-node cm-symbol is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+        <Handles />
+        <ColumnBody info={info} />
       </div>
     );
   }

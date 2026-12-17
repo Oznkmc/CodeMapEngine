@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isTopLevel } from '../graph/model.js';
 import { KINDS, relationInfo } from '../theme.js';
 import { CloseIcon, ZapIcon } from './icons.jsx';
 
@@ -11,8 +12,8 @@ function NodeLink({ model, id, onSelect, extra }) {
     <button type="button" className="cm-link" onClick={() => onSelect(id)} title={id}>
       <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
       <span className="cm-link-text">
-        <span className="cm-mono">{n.kind === 'file' ? n.fileName : n.qualname}</span>
-        <span className="cm-link-meta">{n.kind === 'file' ? n.dir || 'kök dizin' : n.fileName}</span>
+        <span className="cm-mono">{isTopLevel(n) ? n.fileName : n.qualname}</span>
+        <span className="cm-link-meta">{isTopLevel(n) ? n.dir || (n.kind === 'table' ? 'veritabanı' : 'kök dizin') : n.fileName}</span>
       </span>
       {extra}
     </button>
@@ -81,7 +82,9 @@ function ImpactSummary({ model, impact, node, onSelect }) {
   const levels = Array.from(byDistance.keys()).sort((a, b) => a - b);
   const direct = byDistance.get(1)?.length || 0;
   const total = impact.distance.size;
-  const what = { file: 'Bu dosyayı', class: 'Bu sınıfı', endpoint: 'Bu uç noktayı' }[node.kind] || 'Bu fonksiyonu';
+  const what = {
+    file: 'Bu dosyayı', class: 'Bu sınıfı', endpoint: 'Bu uç noktayı', table: 'Bu tabloyu', column: 'Bu kolonu'
+  }[node.kind] || 'Bu fonksiyonu';
 
   return (
     <div className="cm-detail-block">
@@ -126,17 +129,27 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
     model.incoming.get(id).forEach((e) => !ownIds.has(e.source) && incoming.push(e));
   });
 
-  const members = node.kind === 'file' ? model.files.get(node.id) : [];
+  const top = isTopLevel(node);
+  const members = top ? model.files.get(node.id) : [];
+  const [incomingTitle, outgoingTitle] = {
+    file: ['Bu dosyaya bağımlı olanlar', 'Bu dosyanın bağımlılıkları'],
+    table: ['Bu tabloyu kullananlar', 'Bu tablonun bağımlılıkları']
+  }[node.kind] || ['Bunu kullananlar', 'Bunun kullandıkları'];
+  let subtitle = `${node.role === 'entity' ? 'Veri varlığı' : kind.label}${node.framework ? ` (${node.framework})` : ''}`;
+  if (node.kind === 'column') {
+    subtitle += `${node.columnType ? ` · ${node.columnType}` : ''}${node.primaryKey ? ' · birincil anahtar' : ''}`;
+  }
+  const where = top ? node.dir || (node.kind === 'table' ? 'veritabanı' : 'kök dizin') : node.file;
 
   return (
     <aside className="cm-details" aria-label="Seçili yapı">
       <header className="cm-details-head">
         <span className="cm-kind-badge cm-kind-lg" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
         <div className="cm-details-title">
-          <div className="cm-details-name cm-mono">{node.kind === 'file' ? node.fileName : node.qualname}</div>
+          <div className="cm-details-name cm-mono">{top ? node.fileName : node.qualname}</div>
           <div className="cm-details-path">
-            {node.role === 'entity' ? 'Veri varlığı' : kind.label}
-            {node.framework ? ` (${node.framework})` : ''} · {node.kind === 'file' ? node.dir || 'kök dizin' : node.file} · {node.lang}
+            {subtitle} · {node.kind === 'column' ? node.fileName : where} · {node.lang}
+            {node.inferred ? ' · şeması bulunamadı, koddaki SQL\'den çıkarıldı' : ''}
           </div>
         </div>
         <button type="button" className="cm-icon-btn" onClick={onClose} aria-label="Kapat" title="Kapat (Esc)">
@@ -149,21 +162,21 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
 
         <Relations
           model={model}
-          title={node.kind === 'file' ? 'Bu dosyaya bağımlı olanlar' : 'Bunu kullananlar'}
+          title={incomingTitle}
           groups={groupByRelation(incoming, (e) => e.source)}
           inverse
           onSelect={onSelect}
         />
         <Relations
           model={model}
-          title={node.kind === 'file' ? 'Bu dosyanın bağımlılıkları' : 'Bunun kullandıkları'}
+          title={outgoingTitle}
           groups={groupByRelation(outgoing, (e) => e.target)}
           onSelect={onSelect}
         />
 
         {members.length > 0 && (
           <div className="cm-detail-block">
-            <h3>İçindekiler <span className="cm-muted">{members.length}</span></h3>
+            <h3>{node.kind === 'table' ? 'Kolonlar' : 'İçindekiler'} <span className="cm-muted">{members.length}</span></h3>
             <LinkList model={model} ids={members} onSelect={onSelect} />
           </div>
         )}

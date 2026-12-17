@@ -22,7 +22,7 @@ export function buildView(model, { expanded, hiddenKinds, hiddenRelations, showI
     if (repCache.has(id)) return repCache.get(id);
     const node = model.nodes.get(id);
     let result = node.file;
-    if (node.kind !== 'file' && expanded.has(node.file)) {
+    if (node.id !== node.file && expanded.has(node.file)) {
       let current = id;
       while (current && !visibleSymbol(current)) current = parentSymbolOf(current);
       if (current && model.nodes.has(current)) result = current;

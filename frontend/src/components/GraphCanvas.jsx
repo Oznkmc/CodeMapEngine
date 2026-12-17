@@ -51,8 +51,9 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
   useEffect(() => {
     if (!fitRequest || handled.current === fitRequest.key || !nodes.length) return undefined;
     const present = new Set(nodes.map((n) => n.id));
-    let ids = (fitRequest.ids || []).filter((id) => present.has(id));
-    if (fitRequest.ids?.length && !ids.length) return undefined; // yerleşim henüz gelmedi
+    const primary = (fitRequest.ids || []).filter((id) => present.has(id));
+    if (fitRequest.ids?.length && !primary.length) return undefined; // yerleşim henüz gelmedi
+    let ids = primary;
     if (fitRequest.withImpact) {
       const lit = nodes.filter((n) => ['selected', 'seed', 'affected'].includes(n.data.state) && !n.parentNode);
       ids = Array.from(new Set([...ids, ...lit.map((n) => n.id)]));
@@ -62,12 +63,19 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
       const box = wrapper.current?.getBoundingClientRect();
       if (!box?.width) return;
       const byId = new Map(nodes.map((n) => [n.id, n]));
-      const targets = ids.length ? ids.map((id) => byId.get(id)) : nodes;
-      const { x0, y0, x1, y1 } = boundsOf(targets, byId);
-      const padding = ids.length === 1 ? 0.6 : 0.15;
-      const width = Math.max(1, x1 - x0) * (1 + 2 * padding);
-      const height = Math.max(1, y1 - y0) * (1 + 2 * padding);
-      const zoom = Math.max(MIN_ZOOM, Math.min(box.width / width, box.height / height, ids.length ? 1.1 : 1));
+      const frame = (list) => {
+        const { x0, y0, x1, y1 } = boundsOf(list.length ? list.map((id) => byId.get(id)) : nodes, byId);
+        const padding = list.length === 1 ? 0.6 : 0.15;
+        const width = Math.max(1, x1 - x0) * (1 + 2 * padding);
+        const height = Math.max(1, y1 - y0) * (1 + 2 * padding);
+        return { x0, y0, x1, y1, zoom: Math.min(box.width / width, box.height / height, list.length ? 1.1 : 1) };
+      };
+      let f = frame(ids);
+      // Etkilenenler en uzak yakınlaştırmada bile sığmıyorsa seçilen yapıyı ortala;
+      // aksi halde seçilen ekran dışında kalabiliyor.
+      if (f.zoom < MIN_ZOOM && primary.length && ids.length > primary.length) f = frame(primary);
+      const { x0, y0, x1, y1 } = f;
+      const zoom = Math.max(MIN_ZOOM, f.zoom);
       setViewport(
         { x: box.width / 2 - ((x0 + x1) / 2) * zoom, y: box.height / 2 - ((y0 + y1) / 2) * zoom, zoom },
         { duration: 450 }

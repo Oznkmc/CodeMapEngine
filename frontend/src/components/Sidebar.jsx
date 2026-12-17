@@ -1,7 +1,9 @@
 import { KINDS, RELATIONS, methodColor, relationInfo } from '../theme.js';
+import { isTopLevel } from '../graph/model.js';
 import { CollapseIcon, ExpandIcon, LogoMark } from './icons.jsx';
 
-const RELATION_ORDER = ['calls_api', 'handled_by', 'calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
+const RELATION_ORDER = [
+  'calls_api', 'handled_by', 'writes_table', 'reads_table', 'maps_to', 'foreign_key', 'calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
 
 function Section({ title, children, aside }) {
   return (
@@ -74,7 +76,8 @@ function Summary({ model, repoLabel }) {
           ['Sınıf', kindCounts.class],
           ['Fonksiyon', kindCounts.function],
           ['Bağlantı', edgeCount],
-          ...(kindCounts.endpoint ? [['Uç nokta', kindCounts.endpoint], ['Veri varlığı', model.api?.stats.entities ?? 0]] : [])
+          ...(kindCounts.endpoint ? [['Uç nokta', kindCounts.endpoint], ['Veri varlığı', model.api?.stats.entities ?? 0]] : []),
+          ...(kindCounts.table ? [['Tablo', kindCounts.table], ['Kolon', kindCounts.column]] : [])
         ].map(([label, value]) => (
           <div className="cm-stat" key={label}>
             <div className="cm-stat-value">{value.toLocaleString('tr-TR')}</div>
@@ -123,7 +126,11 @@ function ViewOptions({ model, filters, actions, hiddenFiles }) {
     >
       <div className="cm-subhead">Açık dosyalarda göster</div>
       <div className="cm-chips">
-        {(model.stats.kindCounts.endpoint ? ['endpoint', 'class', 'function'] : ['class', 'function']).map((k) => (
+        {[
+          ...(model.stats.kindCounts.endpoint ? ['endpoint'] : []),
+          'class', 'function',
+          ...(model.stats.kindCounts.column ? ['column'] : [])
+        ].map((k) => (
           <button
             key={k}
             type="button"
@@ -183,7 +190,7 @@ function Hotspots({ model, onSelect, selectedId }) {
               >
                 <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
                 <span className="cm-hotspot-text">
-                  <span className="cm-mono">{n.kind === 'file' ? n.fileName : n.qualname}</span>
+                  <span className="cm-mono">{isTopLevel(n) ? n.fileName : n.qualname}</span>
                   <span className="cm-bar"><span style={{ width: `${(dependents / max) * 100}%` }} /></span>
                 </span>
                 <span className="cm-hotspot-count">{dependents}</span>
@@ -239,6 +246,52 @@ function ApiLinks({ model, onSelect, selectedId }) {
   );
 }
 
+function DatabaseLinks({ model, onSelect, selectedId }) {
+  const stats = model.database?.stats;
+  if (!stats || !stats.tables) return null;
+  const tables = Array.from(model.nodes.values())
+    .filter((n) => n.kind === 'table')
+    .map((n) => {
+      const incoming = model.incoming.get(n.id);
+      const by = (relation) => new Set(incoming.filter((e) => e.relation === relation).map((e) => e.source)).size;
+      return { n, writers: by('writes_table'), readers: by('reads_table') };
+    })
+    .sort((a, b) => b.writers + b.readers - (a.writers + a.readers) || a.n.name.localeCompare(b.n.name))
+    .slice(0, 10);
+  return (
+    <Section title="Veritabanı">
+      <p className="cm-hint">
+        {stats.tables} tablo, {stats.columns} kolon{stats.foreign_keys ? `, ${stats.foreign_keys} yabancı anahtar` : ''}.
+        {' '}{stats.mapped_entities} varlık sınıfı tablolara eşlendi; kod {stats.writes} yerde yazıyor, {stats.reads} yerde okuyor.
+      </p>
+      <ul className="cm-hotspots">
+        {tables.map(({ n, writers, readers }) => (
+          <li key={n.id}>
+            <button
+              type="button"
+              className={`cm-hotspot${selectedId === n.id ? ' is-active' : ''}`}
+              onClick={() => onSelect(n.id)}
+              title={n.id}
+            >
+              <span className="cm-kind-badge" style={{ color: KINDS.table.color, background: KINDS.table.bg }}>
+                {KINDS.table.short}
+              </span>
+              <span className="cm-hotspot-text">
+                <span className="cm-mono">{n.name}</span>
+                <span className="cm-link-meta">{n.dir || n.framework || 'veritabanı'}</span>
+              </span>
+              <span className="cm-hotspot-count" title={`${writers} yapı yazıyor, ${readers} yapı okuyor`}>
+                {writers}/{readers}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="cm-hint cm-hint-small">Sayılar: yazan / okuyan yapı.</p>
+    </Section>
+  );
+}
+
 export default function Sidebar(props) {
   const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId } = props;
   return (
@@ -258,6 +311,7 @@ export default function Sidebar(props) {
           <>
             <Summary model={model} repoLabel={repoLabel} />
             <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
+            <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} />
             <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
           </>

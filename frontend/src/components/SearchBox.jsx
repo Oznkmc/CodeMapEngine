@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { KINDS } from '../theme.js';
+import { isTopLevel } from '../graph/model.js';
 import { SearchIcon } from './icons.jsx';
 
 const MAX_RESULTS = 8;
@@ -10,7 +11,7 @@ function search(model, query) {
   const scored = [];
   model.nodes.forEach((n) => {
     const name = n.name.toLowerCase();
-    const full = (n.kind === 'file' ? n.file : `${n.file} ${n.qualname}`).toLowerCase();
+    const full = (isTopLevel(n) ? n.file : `${n.file} ${n.qualname}`).toLowerCase();
     let score;
     if (name === q) score = 0;
     else if (name.startsWith(q)) score = 1;
@@ -99,8 +100,8 @@ export default function SearchBox({ model, onPick }) {
                 onMouseEnter={() => setActive(i)}
               >
                 <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
-                <span className="cm-mono">{n.kind === 'file' ? n.fileName : n.qualname}</span>
-                <span className="cm-search-meta">{n.kind === 'file' ? n.dir : n.file}</span>
+                <span className="cm-mono">{isTopLevel(n) ? n.fileName : n.qualname}</span>
+                <span className="cm-search-meta">{isTopLevel(n) ? n.dir : n.fileName}</span>
               </li>
             );
           })}

@@ -105,7 +105,7 @@ function Workspace() {
       const node = model?.nodes.get(id);
       if (!node) return;
       setSelectedId(id);
-      if (node.kind !== 'file') {
+      if (node.id !== node.file) {
         setExpanded((prev) => (prev.has(node.file) ? prev : new Set(prev).add(node.file)));
         setHiddenKinds((prev) => (prev.has(node.kind) ? toggled(prev, node.kind) : prev));
       }

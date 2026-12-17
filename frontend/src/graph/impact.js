@@ -5,6 +5,8 @@ import { membersOf } from './model.js';
  * her şey. Bağımlılık kenarları üzerinden geriye doğru genişlik öncelikli
  * arama yapılır; "içerir" ilişkisi yayılım sayılmaz (bir fonksiyon değişince
  * dosyası "etkilenmiş" sayılmaz, o dosyayı kullananlar sayılır).
+ * İstisna tablolardır: kolon değişirse tablonun şeması değişir; tabloyu
+ * okuyan, yazan ve ona eşlenen her şey etkilenir.
  *
  * Dönüş:
  *   seeds     değişen kabul edilen düğümler (seçilen + içindekiler)
@@ -25,7 +27,7 @@ export function computeImpact(model, selectedId) {
     const next = [];
     frontier.forEach((id) => {
       model.incoming.get(id).forEach((e) => {
-        if (e.relation === 'contains') return;
+        if (e.relation === 'contains' && model.nodes.get(e.source).kind !== 'table') return;
         if (seeds.has(e.source)) return;
         hotEdges.add(`${e.source}|${e.target}|${e.relation}`);
         if (!distance.has(e.source)) {
