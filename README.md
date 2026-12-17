@@ -6,8 +6,11 @@ analiz aracı. Bitirme projesi.
 
 Bir GitHub reposunun adresini verirsiniz; araç kodu Tree-sitter ile ayrıştırır,
 dosya–sınıf–fonksiyon düzeyinde yönlü bir graf kurar, HTTP uç noktalarını ve
-onları çağıran istemci kodunu (başka bir dilde olsa bile) birbirine bağlar ve
-seçtiğiniz düğüme bağımlı olan her şeyi vurgular.
+onları çağıran istemci kodunu (başka bir dilde olsa bile) birbirine bağlar,
+ORM modellerinden ve SQL'den veritabanı şemasını çıkarıp kodun hangi tabloyu
+okuyup yazdığını bulur ve seçtiğiniz düğüme bağımlı olan her şeyi vurgular.
+Örneğin bir kolon değişikliğinin etkisi tablodan servis koduna, uç noktaya ve
+oradan ön yüze kadar izlenebilir.
 
 ## Desteklenen diller
 
@@ -40,6 +43,9 @@ Bağlayıcı      backend/app/laast/linker.py   kısa adları gerçek düğümle
 Bileşenler     backend/app/components/       kurallarla uç nokta, istemci çağrısı, veri varlığı;
    │                                         çağrıları uç noktalara bağlar (diller arası)
    ▼
+Veritabanı     backend/app/database/         ORM + .sql dosyaları → tablo, kolon, yabancı anahtar;
+   │                                         kodun tablolara okuma/yazma erişimleri
+   ▼
 GraphBuilder   backend/app/graph/builder.py  NetworkX yönlü grafı, etki yarıçapı, budama
    │
    ▼
@@ -50,7 +56,9 @@ React Flow     frontend/src/App.jsx          grafı çizer, etkilenen düğümle
 ```
 
 Düğüm kimlikleri benzersizdir: `src/App.jsx` (dosya), `pkg/mod.py::Service`
-(sınıf), `pkg/mod.py::Service.run` (metot), `pkg/api.py::GET /users/{id}` (uç nokta).
+(sınıf), `pkg/mod.py::Service.run` (metot), `pkg/api.py::GET /users/{id}` (uç nokta),
+`db:orders` (tablo), `db:orders::status` (kolon). Varlıklar birden çok üst klasöre
+(mikroservise) dağılmışsa tablolar servise göre ayrılır: `db:order-service/orders`.
 
 ### LAAST (Dilden Bağımsız Soyut Sözdizimi Ağacı)
 
@@ -110,6 +118,47 @@ Böylece bir işleyiciyi değiştirmenin etkisi uç noktaya, oradan da onu çağ
 203'ü doğru uç noktaya bağlanır. Ön yüzdeki `$.ajax` çağrılarının çoğu
 eşleşmez; bunlar arka uçta artık bulunmayan eski adreslere gidiyor.
 
+### Veritabanı şeması ve tablo erişimleri
+
+| | Python | JS / TS | C# | Java |
+|---|---|---|---|---|
+| Şema | SQLAlchemy (`__tablename__`, `Column`, `mapped_column`), Django (`models.Model`, `Meta.db_table`) | TypeORM (`@Entity`, `@Column`) | EF Core (`DbSet<T>`, `[Table]`, `ToTable`, `[Key]`, `[ForeignKey]`) | JPA (`@Entity`, `@Table`, `@Column`, `@JoinColumn`), Spring Data MongoDB (`@Document`) |
+| Erişim | `Model.objects.*`, `execute("SQL")` | `Repository<T>`, SQL metinleri | `_context.Orders.Add/Where`, SQL metinleri | Spring Data depoları (`orderRepository.save`), `@Query`, `JdbcTemplate` |
+
+Ayrıca `.sql` dosyalarındaki `CREATE TABLE` / `ALTER TABLE` ifadeleri
+[sqlglot](https://github.com/tobymao/sqlglot) ile okunur. Koddaki SQL metinleri
+(`"SELECT ... FROM orders"`, `sql = "..."; cursor.execute(sql)`, `@Query` içindeki
+JPQL) hangi tabloların okunup hangilerinin yazıldığını verir.
+
+ORM'in varsayılan adlandırması uygulanır: JPA'da `OrderItem` → `order_item`,
+Django'da `shop/models.py::Order` → `shop_order`, EF Core'da `DbSet` özelliğinin adı.
+Aynı tablo hem bir varlıktan hem bir migration dosyasından geliyorsa tek düğümde
+birleşir; örneğin kolon türü SQL'den, eşlendiği sınıf ORM'den gelir.
+
+Grafa eklenenler:
+
+```
+tablo     --contains-->     kolon
+kolon     --foreign_key-->  başka tablonun kolonu
+varlık    --maps_to-->      tablo
+fonksiyon --reads_table-->  tablo
+fonksiyon --writes_table--> tablo
+```
+
+Örnek: `tests/fixtures/fullstack` (TypeScript ön yüz + Spring/JPA, SQLAlchemy,
+Django, EF Core ve TypeORM servisleri). Orada `orders.status` kolonunun etkisi
+`OrderService.placeOrder` → `POST /api/orders` → ön yüzdeki `placeOrder`
+zinciriyle ön yüze ulaşır.
+
+Train Ticket'ta 28 tablo ve 190 kolon bulunur; 27 JPA varlığının hepsi tablosuna
+eşlenir. Kod 150 yerde tablolara yazar, 445 yerde okur. `orders.status`
+kolonundaki bir değişiklik ön yüzdeki `client_order_list.js`'e kadar 157 yapıyı
+etkiler.
+
+Etki tablo düzeyindedir: bir fonksiyon `orders` tablosunu kullanıyorsa,
+tablonun herhangi bir kolonunun değişmesinden etkilenmiş sayılır. Bu bilinçli
+bir üst kestirimdir; kolon düzeyinde inceltme Faz 5'in konusudur.
+
 ## Kurulum
 
 Gerekenler: Python 3.11+, Node.js 20+, Git.
@@ -166,7 +215,9 @@ Tarayıcıda <http://localhost:5173> adresini açın. Vite, `/api` isteklerini
 
 `target_node` boş bırakılırsa tüm graf döner; doluysa yalnızca o düğüm ve ona
 bağımlı olanlar kalır. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
-(bağlandıkları uç noktalarla), veri varlıklarını ve özet sayıları içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
+(bağlandıkları uç noktalarla), veri varlıklarını ve özet sayıları içerir.
+`database` alanı tabloları (kolonlarıyla), yabancı anahtarları ve kodun
+tablolara erişimlerini içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
 `502` repo indirilemedi.
 
 Yalnızca herkese açık `https://github.com/...` adresleri kabul edilir.
@@ -189,6 +240,6 @@ Her push'ta GitHub Actions aynı kontrolleri çalıştırır (`.github/workflows
 ## Yol haritası
 
 Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
-tespiti ve diller arası API bağları (Faz 2). Planlanan çalışmalar (veritabanı
-şeması çıkarımı, Neo4j, ağırlıklı etki grafı, değerlendirme) için
+tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3).
+Planlanan çalışmalar (Neo4j, ağırlıklı etki grafı, değerlendirme) için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.

@@ -15,7 +15,7 @@
 | 4 | **LAAST** — dilden bağımsız ara temsil | Curtis 2022, Schiewe vd., LARA | ✅ Var (`backend/app/laast/`), 4 dil adaptörü. | 1 |
 | 5 | Yüksek seviyeli bileşen tespiti (uç nokta, veri varlığı) | ReSSA, Schiewe | ✅ Var (`backend/app/components/`), YAML kurallarıyla 6 sunucu, 8 istemci çerçevesi. | 2 |
 | 6 | Diller arası bağ (TS ön yüz → Python/Java servis) | LAAST, slayt 4 | ✅ Var: `calls_api` kenarı; Train Ticket'ta 211 servisler arası çağrının 203'ü bağlandı. | 2 |
-| 7 | ORM ve SQL'den **veritabanı şeması çıkarımı** | slayt 7 | ❌ Yok. | 3 |
+| 7 | ORM ve SQL'den **veritabanı şeması çıkarımı** | slayt 7 | ✅ Var (`backend/app/database/`): 5 ORM, `.sql` dosyaları, koddaki SQL; tablo okuma/yazma kenarları. | 3 |
 | 8 | ASG'nin **Neo4j**'e yazılması, Cypher sorguları | Sadyrin vd. | ❌ Yok. Graf yalnızca bellekte (NetworkX), her istekte yeniden kuruluyor. | 4 |
 | 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ❌ Yok. | 5 |
 | 10 | Graf metrikleri (genişlik, derinlik, aracılık, kararlılık) | Hu vd. (PyPI) | ❌ Yok. | 5 |
@@ -24,7 +24,7 @@
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
 | 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
 
-**Özet (güncel, Faz 2 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ve **diller arası API bağları** tamamlandı. **Veritabanı bağları** (Faz 3), **Neo4j** (Faz 4) ve **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) sırada.
+**Özet (güncel, Faz 3 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ile **diller arası API ve veritabanı bağları** tamamlandı. Ön yüzden tablo kolonuna kadar tek grafta yol bulunabiliyor. **Neo4j** (Faz 4) ve **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) sırada.
 
 *İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
@@ -121,6 +121,26 @@ Tezin teorik çekirdeği; Curtis (2022) ve LARA'daki "sanal AST" fikrinin bu pro
 **Çıktı:** Bir ön yüz bileşeninden arka uç fonksiyonuna kadar tek grafta yol bulunabiliyor.
 
 ### Faz 3 — Veritabanı şeması çıkarımı (16 Şub – 8 Mar, 3 hafta)
+
+> ✅ **Tamamlandı (18 Ara 2026).** `backend/app/database/`:
+> - **Şema kaynakları:** JPA, Spring Data MongoDB, SQLAlchemy, Django, EF Core ve TypeORM varlıkları (her ORM'in varsayılan adlandırmasıyla) ve sqlglot ile `.sql` dosyalarındaki `CREATE`/`ALTER TABLE`.
+> - **Birleştirme:** Aynı tablo ORM'den ve SQL'den geliyorsa tek düğüm olur.
+> - **Erişim:** Spring Data / TypeORM depoları, EF `DbSet`, Django `objects`; çağrı argümanlarında, `@Query`'de, sabitlerde ve yerel değişkenlerde (`sql = "..."`) duran SQL.
+> - **Graf:** `table`/`column` düğümleri; `maps_to`, `foreign_key`, `reads_table`, `writes_table` kenarları.
+> - **Kapsam:** Mikroservislerde tablolar servise göre ayrılır.
+> - **LAAST eklemeleri:** alan anotasyonları, ilk değer ve tür metni; string atanan değişkenler için `LConstant`.
+> - **Train Ticket (0,3 sn):** 28 tablo, 190 kolon; 27 varlığın tümü eşlendi; 150 yazma, 445 okuma erişimi. `orders.status` kolonunun etkisi ön yüze (`client_order_list.js`) kadar 157 yapıya ulaşıyor.
+> - **Arayüz:** tablo/kolon düğümleri ve "Veritabanı" paneli.
+> - **Yan düzeltmeler:**
+>   - Bağlayıcının "projede tek tanım" eşleşmesi artık aynı dil ailesiyle sınırlı. Önceden TS'teki `axios.get` Java'daki bir `get` metoduna bağlanabiliyordu.
+>   - Etkilenenler ekrana sığmadığında seçilen yapı ortalanıyor.
+>
+> **Bilinen sınırlar:**
+> - Etki tablo düzeyinde (kolon düzeyi Faz 5).
+> - SQLAlchemy ORM sorguları (`session.query(User)`, `select(User)`) erişim olarak sayılmıyor; yalnızca ham SQL sayılıyor.
+> - Prisma, Sequelize ve Mongoose desteklenmiyor.
+> - Tablo adı çalışma anında kurulan SQL çözülmüyor.
+> - C#'taki özel depo arayüzleri (`IOrderRepository`) yalnızca çağrı grafı üzerinden tabloya ulaşıyor.
 
 Slayt 7'deki "araç parçalanmışlığını giderme" iddiası.
 
