@@ -45,6 +45,7 @@ class JavaScriptAdapter(LanguageAdapter):
     inherit_types = frozenset({"class_heritage"})
     type_ref_types = frozenset({"type_annotation", "type_arguments"})
     field_types = frozenset({"public_field_definition", "field_definition"})
+    constant_types = frozenset({"variable_declarator"})  # String sql = "SELECT ..."
     qualified_types = frozenset({"member_expression", "nested_type_identifier"})
     string_types = frozenset({"string", "template_string"})
 
@@ -102,7 +103,9 @@ class JavaScriptAdapter(LanguageAdapter):
         return [LField(
             name=ctx.text(name_node),
             type_names=self.type_names(node.child_by_field_name("type"), ctx),
+            type_text=ctx.text(node.child_by_field_name("type")).lstrip(":").strip(),
             line=node.start_point[0] + 1,
+            annotations=self.annotations(node, ctx),
         )]
 
     def annotations(self, node: Node, ctx: FileContext) -> list[LAnnotation]:

@@ -33,6 +33,7 @@ class PythonAdapter(LanguageAdapter):
     call_types = frozenset({"call"})
     type_ref_types = frozenset({"type"})  # x: User, -> List[Order]
     field_types = frozenset({"expression_statement"})  # sınıf gövdesinde  x: int = 0
+    constant_types = frozenset({"assignment"})             # fonksiyonda  sql = "SELECT ..."
     qualified_types = frozenset({"attribute"})  # models.User -> User
     string_types = frozenset({"string", "concatenated_string"})
 
@@ -102,11 +103,24 @@ class PythonAdapter(LanguageAdapter):
         left = assignment.child_by_field_name("left")
         if left is None or left.type != "identifier":
             return []
-        return [LField(
+        result = LField(
             name=ctx.text(left),
             type_names=self.type_names(assignment.child_by_field_name("type"), ctx),
             line=node.start_point[0] + 1,
-        )]
+        )
+        right = assignment.child_by_field_name("right")
+        if right is not None and right.type == "call":
+            result.initializer = LAnnotation(
+                name=ctx.text(right.child_by_field_name("function")),
+                arguments=self.arguments(right.child_by_field_name("arguments"), ctx),
+                line=result.line,
+            )
+        elif right is not None and right.type in self.string_types:
+            result.value = self.argument(right, ctx)
+        return [result]
+
+    def constant_parts(self, node: Node) -> tuple[Node | None, Node | None]:
+        return node.child_by_field_name("left"), node.child_by_field_name("right")
 
     def argument(self, node: Node, ctx: FileContext) -> LArgument:
         if node.type == "keyword_argument":

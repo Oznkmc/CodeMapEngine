@@ -2,6 +2,7 @@
 
 Akış:  kaynak dosyalar --(dil adaptörleri)--> LAAST --(bağlayıcı)--> düğümler + ilişkiler
                                                +--(bileşen kuralları)--> uç noktalar, API bağları
+                                               +--(ORM + SQL)----------> tablolar, kolonlar, erişimler
 
 Ayrıntılar ``backend/app/laast`` paketindedir. Bu modül, API'nin ve testlerin
 kullandığı ``CodeParser.parse_directory`` imzasını korur.
@@ -11,6 +12,8 @@ Düğüm kimlikleri benzersizdir:
     sınıf     -> "pkg/mod.py::Service"
     fonksiyon -> "pkg/mod.py::Service.run"
     uç nokta  -> "pkg/api.py::GET /users/{id}"
+    tablo     -> "db:orders"  (birden çok servis varsa "db:order-service/orders")
+    kolon     -> "db:orders::user_id"
 
 Kullanım:
     parsed_data, relationships = CodeParser().parse_directory("/yol/repo")
@@ -20,6 +23,8 @@ Kullanım:
 from __future__ import annotations
 
 from backend.app.components import detect_components, graph_parts
+from backend.app.database import detect_schema
+from backend.app.database import graph_parts as schema_graph_parts
 from backend.app.laast.builder import ProjectBuilder
 from backend.app.laast.linker import link, short_name
 from backend.app.laast.model import SYMBOL_SEP, LProject
@@ -41,7 +46,9 @@ class CodeParser:
         düğümler = {"files", "classes", "functions": [kimlik, ...],
                     "endpoints": [{"id", "method", "path", "framework"}, ...],
                     "roles": {kimlik: "entity"},
-                    "api": uç nokta / istemci çağrısı özeti}
+                    "tables": [...], "columns": [...],
+                    "api": uç nokta / istemci çağrısı özeti,
+                    "database": tablo / kolon / erişim özeti}
         """
         project = self.parse_laast(dir_path)
         parsed_data, relationships = link(project)
@@ -51,4 +58,10 @@ class CodeParser:
         parsed_data["endpoints"] = endpoint_nodes
         parsed_data["roles"] = dict.fromkeys(components.entities, "entity")
         parsed_data["api"] = components.summary()
-        return parsed_data, relationships + api_edges
+
+        schema = detect_schema(project)
+        table_nodes, column_nodes, db_edges = schema_graph_parts(schema)
+        parsed_data["tables"] = table_nodes
+        parsed_data["columns"] = column_nodes
+        parsed_data["database"] = schema.summary()
+        return parsed_data, relationships + api_edges + db_edges

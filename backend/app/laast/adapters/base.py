@@ -20,6 +20,7 @@ from backend.app.laast.model import (
     FunctionKind,
     LAnnotation,
     LArgument,
+    LConstant,
     LField,
     LFunction,
     LModule,
@@ -113,6 +114,11 @@ class LanguageAdapter:
     typed_decl_types: frozenset[str] = frozenset()
     # Sınıf gövdesindeki alan bildirimleri
     field_types: frozenset[str] = frozenset()
+    # Değişkene değer atayan düğümler (sql = "SELECT ..."): sabit olarak saklanır
+    constant_types: frozenset[str] = frozenset()
+
+    #: Saklanan sabit metinlerin üst sınırı (bellek)
+    MAX_CONSTANT_LENGTH = 4000
 
     # Tür adlarını toplarken
     type_name_nodes: frozenset[str] = frozenset({"identifier", "type_identifier"})
@@ -129,6 +135,7 @@ class LanguageAdapter:
         self._register(self.type_ref_types, self.handle_type_ref)
         self._register(self.typed_decl_types, self.handle_typed_decl)
         self._register(self.field_types, self.handle_field)
+        self._register(self.constant_types, self.handle_constant)
         self.register_extra_handlers()
 
     def _register(self, node_types, handler: Handler) -> None:
@@ -244,6 +251,26 @@ class LanguageAdapter:
 
     def fields(self, node: Node, ctx: FileContext) -> list[LField]:
         return []
+
+    def constant_parts(self, node: Node) -> tuple[Node | None, Node | None]:
+        """(ad düğümü, değer düğümü). Varsayılan: "name" ve "value" alanları."""
+        return node.child_by_field_name("name"), node.child_by_field_name("value")
+
+    def handle_constant(self, node: Node, ctx: FileContext, scope: Scope) -> Scope:
+        if isinstance(scope.container, LType):
+            return scope  # sınıf alanları LField olarak tutulur
+        name_node, value_node = self.constant_parts(node)
+        if name_node is None or value_node is None or name_node.type != "identifier":
+            return scope
+        if value_node.type not in self.string_types and not (
+            value_node.type.startswith("binary") and has_literal(ctx.text(value_node))
+        ):
+            return scope
+        value = self.argument(value_node, ctx)
+        if len(value.value) <= self.MAX_CONSTANT_LENGTH:
+            scope.container.constants.append(LConstant(
+                name=ctx.text(name_node), value=value, line=node.start_point[0] + 1))
+        return scope
 
     # --- Kullanımlar ------------------------------------------------------
 

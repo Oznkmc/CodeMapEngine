@@ -35,6 +35,14 @@ class GraphBuilder:
             attrs = {k: v for k, v in endpoint.items() if k != "id"}
             self.graph.add_node(endpoint["id"], node_type="endpoint", **attrs)
 
+        for table in parsed_data.get("tables", []):
+            attrs = {k: v for k, v in table.items() if k != "id"}
+            self.graph.add_node(table["id"], node_type="table", **attrs)
+
+        for column in parsed_data.get("columns", []):
+            attrs = {k: v for k, v in column.items() if k != "id"}
+            self.graph.add_node(column["id"], node_type="column", **attrs)
+
         for node_id, role in parsed_data.get("roles", {}).items():
             if node_id in self.graph:
                 self.graph.nodes[node_id]["role"] = role

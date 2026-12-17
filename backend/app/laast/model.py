@@ -10,6 +10,7 @@ Ağaç yapısı:
     └── LModule            (bir kaynak dosya)
         ├── imports        LImport
         ├── references     LReference   (dosya düzeyindeki çağrı/kullanımlar)
+        ├── constants      LConstant    (string atanan değişkenler: sql = "SELECT ...")
         ├── types          LType        (class, interface, enum, struct, record)
         │   ├── fields     LField
         │   ├── annotations LAnnotation (decorator / attribute / annotation)
@@ -111,8 +112,35 @@ class LParameter:
 
 @dataclass(kw_only=True)
 class LField:
+    """Sınıf alanı / özelliği.
+
+    ORM eşlemesi için alanın anotasyonları ve ilk değeri de tutulur:
+        @Column(name = "user_name") private String name;      -> annotations
+        email = Column(String, unique=True)                   -> initializer (çağrı)
+        __tablename__ = "users"                               -> value (string sabit)
+    """
+
     name: str
     type_names: list[str] = field(default_factory=list)
+    type_text: str = ""  # kaynaktaki tür: "int", "List<Order>" (ilkel türler type_names'e girmez)
+    line: int = 0
+    annotations: list[LAnnotation] = field(default_factory=list)
+    initializer: LAnnotation | None = None  # ilk değer bir çağrıysa: ad + argümanlar
+    value: LArgument | None = None          # ilk değer bir string sabitse
+    static: bool = False
+
+
+@dataclass(kw_only=True)
+class LConstant:
+    """String sabit atanan yerel ya da dosya düzeyindeki değişken.
+
+        sql = "SELECT * FROM voucher WHERE order_id = %s"     (sonra cur.execute(sql))
+        String q = "SELECT * FROM orders WHERE id = " + id;
+    Sınıf alanları LField'dadır; burada yalnızca fonksiyon ve dosya kapsamı.
+    """
+
+    name: str
+    value: LArgument
     line: int = 0
 
 
@@ -124,6 +152,7 @@ class _Container:
     types: list[LType] = field(default_factory=list)
     functions: list[LFunction] = field(default_factory=list)
     references: list[LReference] = field(default_factory=list)
+    constants: list[LConstant] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -161,6 +190,9 @@ class LModule(_Container):
 @dataclass(kw_only=True)
 class LProject:
     modules: list[LModule] = field(default_factory=list)
+    # .sql dosyaları (migration, şema): dosya kimliği -> metin. LAAST'a
+    # çevrilmez; veritabanı katmanı CREATE TABLE ifadelerini buradan okur.
+    sql_scripts: dict[str, str] = field(default_factory=dict)
 
 
 Symbol = LType | LFunction

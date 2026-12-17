@@ -19,6 +19,8 @@ SKIP_DIRS = {
 # Bundle/minify dosyalarını elemek için üst boyut sınırı (bayt)
 MAX_FILE_SIZE = 500_000
 
+SQL_LANGUAGE = "sql"
+
 # Otomatik üretilen ya da yalnızca tür bildirimi içeren dosyalar
 SKIP_SUFFIXES = (".min.js", ".d.ts", ".designer.cs", ".g.cs", ".g.i.cs")
 
@@ -27,6 +29,8 @@ def language_for(file_name: str) -> str | None:
     lower = file_name.lower()
     if lower.endswith(SKIP_SUFFIXES):
         return None
+    if lower.endswith(".sql"):
+        return SQL_LANGUAGE
     return LANGUAGES.get(os.path.splitext(lower)[1])
 
 
@@ -63,6 +67,10 @@ class ProjectBuilder:
                 with open(file_path, "rb") as f:
                     source = f.read()
             except OSError:
+                continue
+            if lang == SQL_LANGUAGE:
+                rel = os.path.relpath(file_path, dir_path).replace(os.sep, "/")
+                project.sql_scripts[rel] = source.decode("utf-8", errors="ignore")
                 continue
             try:
                 project.modules.append(self.adapter(lang).parse(file_path, dir_path, source))

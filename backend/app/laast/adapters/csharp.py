@@ -33,6 +33,7 @@ class CSharpAdapter(LanguageAdapter):
     # public Product Item { get; }  /  void Run(Product p)  /  Product p = ...
     typed_decl_types = frozenset({"property_declaration", "parameter", "variable_declaration"})
     field_types = frozenset({"property_declaration", "field_declaration"})
+    constant_types = frozenset({"variable_declarator"})  # String sql = "SELECT ..."
     qualified_types = frozenset({"qualified_name", "member_expression", "nested_type_identifier"})
     string_types = frozenset({
         "string_literal", "verbatim_string_literal", "raw_string_literal",
@@ -67,23 +68,34 @@ class CSharpAdapter(LanguageAdapter):
 
     def fields(self, node: Node, ctx: FileContext) -> list[LField]:
         line = node.start_point[0] + 1
+        annotations = self.annotations(node, ctx)
+        static = any(c.type == "modifier" and ctx.text(c) == "static" for c in node.named_children)
         if node.type == "property_declaration":
             return [LField(
                 name=ctx.text(node.child_by_field_name("name")),
                 type_names=self.type_names(node.child_by_field_name("type"), ctx),
-                line=line,
+                type_text=ctx.text(node.child_by_field_name("type")),
+                line=line, annotations=annotations, static=static,
             )]
         # field_declaration -> variable_declaration -> variable_declarator(lar)
         decl = next((c for c in node.named_children if c.type == "variable_declaration"), None)
         if decl is None:
             return []
         type_names = self.type_names(decl.child_by_field_name("type"), ctx)
+        type_text = ctx.text(decl.child_by_field_name("type"))
         return [
             LField(name=ctx.text(d.child_by_field_name("name") or d.named_children[0]),
-                   type_names=type_names, line=line)
+                   type_names=type_names, type_text=type_text, line=line,
+                   annotations=annotations, static=static)
             for d in decl.named_children
             if d.type == "variable_declarator" and d.named_child_count
         ]
+
+    def constant_parts(self, node: Node) -> tuple[Node | None, Node | None]:
+        # var sql = "SELECT ...": değer alan adı taşımaz, "=" işaretinden sonra gelir
+        name = node.child_by_field_name("name")
+        values = [c for c in node.named_children if c != name]
+        return name, values[-1] if values and node.child_count > 2 else None
 
     def annotations(self, node: Node, ctx: FileContext) -> list[LAnnotation]:
         result = []

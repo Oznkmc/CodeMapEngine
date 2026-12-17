@@ -6,7 +6,9 @@ Kısa adla yapılan kullanımları (LReference) gerçek düğüm kimliklerine ba
 Çözümleme önceliği:
     1. aynı dosyadaki tanım
     2. görünür dosyalardaki tanım (import edilen dosyalar, aynı/açılan ad alanları)
-    3. projede o ada sahip tek bir tanım varsa o
+    3. projede, aynı dil ailesinde o ada sahip tek bir tanım varsa o
+       (TypeScript'teki axios.get, Java'daki bir get metoduna bağlanmaz; diller
+       arası bağlar yalnızca bileşen katmanının calls_api kenarlarıyla kurulur)
 Hiçbirine uymayanlar (print, len, console.log, dış kütüphaneler) grafa eklenmez.
 """
 
@@ -22,6 +24,9 @@ from backend.app.laast.model import (
     iter_containers,
     iter_symbols,
 )
+
+# Birbirini doğrudan çağırabilen diller
+LANGUAGE_FAMILY = {"javascript": "js", "typescript": "js", "tsx": "js"}
 
 # Referans türü -> (graf ilişkisi, hedef yalnızca tür olabilir mi?)
 RELATION_FOR = {
@@ -78,40 +83,64 @@ def link(project: LProject) -> tuple[dict, list]:
         add_edge(parent_id, symbol_id, "contains")
 
     # 3) Kısa adla yapılan kullanımları çöz
-    class_ids = set(classes)
-    by_file: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    by_name: dict[str, list[str]] = defaultdict(list)
-    for node_id in classes + functions:
-        fid = node_id.split(SYMBOL_SEP, 1)[0]
-        name = short_name(node_id)
-        by_file[fid][name].append(node_id)
-        by_name[name].append(node_id)
-
-    visible = _visible_files(project, module_imports)
-
+    resolver = NameResolver(project, classes, functions, module_imports)
     for module in project.modules:
         for container in iter_containers(module):
             for ref in container.references:
                 relation_type, types_only = RELATION_FOR[ref.kind]
-
-                def keep(ids, types_only=types_only):
-                    return [i for i in ids if i in class_ids] if types_only else list(ids)
-
-                targets = keep(by_file.get(module.id, {}).get(ref.name, []))
-                if not targets:
-                    targets = keep([
-                        t for other in sorted(visible.get(module.id, ()))
-                        for t in by_file.get(other, {}).get(ref.name, [])
-                    ])
-                if not targets:
-                    candidates = keep(by_name.get(ref.name, []))
-                    if len(candidates) == 1:
-                        targets = candidates
-
-                for target in targets:
+                for target in resolver.resolve(module.id, ref.name, types_only=types_only):
                     add_edge(container.id, target, relation_type)
 
     return {"files": files, "classes": classes, "functions": functions}, edges
+
+
+class NameResolver:
+    """Bir dosyada kısa adla anılan sembolü gerçek kimliklere çevirir.
+
+    Bağlayıcı ve veritabanı katmanı (depo -> varlık, DbSet<Order> -> Order)
+    aynı görünürlük kurallarını kullanır.
+    """
+
+    def __init__(self, project: LProject, classes: list[str] | None = None,
+                 functions: list[str] | None = None,
+                 module_imports: dict[str, list[str]] | None = None) -> None:
+        if classes is None or functions is None:
+            classes, functions = [], []
+            for module in project.modules:
+                for _, symbol in iter_symbols(module):
+                    (classes if isinstance(symbol, LType) else functions).append(symbol.id)
+        if module_imports is None:
+            module_imports = _resolve_imports(project)
+        self.class_ids = set(classes)
+        self.by_file: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        self.by_name: dict[str, list[str]] = defaultdict(list)
+        for node_id in classes + functions:
+            fid = node_id.split(SYMBOL_SEP, 1)[0]
+            name = short_name(node_id)
+            self.by_file[fid][name].append(node_id)
+            self.by_name[name].append(node_id)
+        self.visible = _visible_files(project, module_imports)
+        self.family = {m.id: LANGUAGE_FAMILY.get(m.language, m.language) for m in project.modules}
+
+    def resolve(self, module_id: str, name: str, types_only: bool = True) -> list[str]:
+        def keep(ids):
+            return [i for i in ids if i in self.class_ids] if types_only else list(ids)
+
+        targets = keep(self.by_file.get(module_id, {}).get(name, []))
+        if not targets:
+            targets = keep([
+                t for other in sorted(self.visible.get(module_id, ()))
+                for t in self.by_file.get(other, {}).get(name, [])
+            ])
+        if not targets:
+            family = self.family.get(module_id)
+            candidates = [
+                c for c in keep(self.by_name.get(name, []))
+                if self.family.get(c.split(SYMBOL_SEP, 1)[0]) == family
+            ]
+            if len(candidates) == 1:
+                targets = candidates
+        return targets
 
 
 def _resolve_imports(project: LProject) -> dict[str, list[str]]:

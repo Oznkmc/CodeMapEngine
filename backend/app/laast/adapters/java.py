@@ -39,6 +39,7 @@ class JavaAdapter(LanguageAdapter):
     # Order o;  void run(Order o)  /  private Order order;
     typed_decl_types = frozenset({"field_declaration", "local_variable_declaration", "formal_parameter"})
     field_types = frozenset({"field_declaration"})
+    constant_types = frozenset({"variable_declarator"})  # String sql = "SELECT ..."
     qualified_types = frozenset({"scoped_type_identifier", "scoped_identifier"})
     string_types = frozenset({"string_literal", "text_block"})
 
@@ -84,12 +85,22 @@ class JavaAdapter(LanguageAdapter):
         return result
 
     def fields(self, node: Node, ctx: FileContext) -> list[LField]:
-        type_names = self.type_names(node.child_by_field_name("type"), ctx)
-        return [
-            LField(name=ctx.text(d.child_by_field_name("name")), type_names=type_names,
-                   line=node.start_point[0] + 1)
-            for d in node.children_by_field_name("declarator")
-        ]
+        type_node = node.child_by_field_name("type")
+        type_names = self.type_names(type_node, ctx)
+        annotations = self.annotations(node, ctx)
+        modifiers = next((c for c in node.named_children if c.type == "modifiers"), None)
+        static = modifiers is not None and any(c.type == "static" for c in modifiers.children)
+        result = []
+        for d in node.children_by_field_name("declarator"):
+            value_node = d.child_by_field_name("value")
+            result.append(LField(
+                name=ctx.text(d.child_by_field_name("name")), type_names=type_names,
+                type_text=ctx.text(type_node), line=node.start_point[0] + 1,
+                annotations=annotations, static=static,
+                value=self.argument(value_node, ctx)
+                if value_node is not None and value_node.type in self.string_types else None,
+            ))
+        return result
 
     def annotations(self, node: Node, ctx: FileContext) -> list[LAnnotation]:
         modifiers = next((c for c in node.named_children if c.type == "modifiers"), None)
