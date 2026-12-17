@@ -17,6 +17,8 @@ import { buildView } from './graph/view.js';
 
 // Bu sayıdan az düğümü olan repolarda tüm dosyalar açık başlar
 const AUTO_EXPAND_LIMIT = 80;
+// Büyük repolarda en fazla bu kadar API bağı açık başlar
+const API_EXPAND_LIMIT = 8;
 // "Tümünü aç" bundan büyük repolarda tarayıcıyı kilitleyebilir
 const EXPAND_ALL_LIMIT = 1500;
 
@@ -127,7 +129,12 @@ function Workspace() {
     try {
       const next = buildModel(await analyzeRepo(repo, targetNode.trim()));
       const focusFiles = Array.from(next.focusIds).map((id) => next.nodes.get(id).file);
-      setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : focusFiles));
+      // Diller arası API bağı olan dosyalar açık başlar: çağıran ve uç noktayı tanımlayan
+      const apiFiles = next.edges
+        .filter((e) => e.relation === 'calls_api')
+        .flatMap((e) => [next.nodes.get(e.source).file, next.nodes.get(e.target).file]);
+      const initial = new Set([...focusFiles, ...apiFiles.slice(0, API_EXPAND_LIMIT * 2)]);
+      setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : initial));
       setPinned(new Set());
       setSelectedId(next.focusIds.size === 1 ? Array.from(next.focusIds)[0] : null);
       setModel(next);

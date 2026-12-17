@@ -2,6 +2,7 @@
  * API yanıtını arayüzün kullandığı modele çevirir.
  *
  * Düğüm kimlikleri:  "src/App.jsx"  (dosya)  ·  "pkg/mod.py::Service.run"  (sembol)
+ *                    "pkg/api.py::GET /users/{id}"  (uç nokta)
  * Kenar yönü:        kaynak -> hedef  =  "kaynak, hedefe bağımlıdır"
  */
 
@@ -29,11 +30,13 @@ export function languageOf(fileId) {
 export function parentSymbolOf(id) {
   const sep = id.indexOf(SEP);
   if (sep < 0) return null;
+  if (id.includes(' ', sep)) return null; // uç nokta: "GET /api/v1.0/x" noktaları ayraç değil
   const dot = id.lastIndexOf('.');
   return dot > sep ? id.slice(0, dot) : null;
 }
 
-function describe(id, type) {
+function describe(id, attrs = {}) {
+  const type = attrs.node_type;
   const file = fileOf(id);
   const isFile = file === id;
   const slash = file.lastIndexOf('/');
@@ -43,10 +46,15 @@ function describe(id, type) {
     return { id, kind: 'file', file, name: fileName, qualname: fileName, fileName, dir, lang: languageOf(file) };
   }
   const qualname = id.slice(id.indexOf(SEP) + SEP.length);
+  const base = { id, file, qualname, fileName, dir, lang: languageOf(file), role: attrs.role || null };
+  if (type === 'endpoint') {
+    return {
+      ...base, kind: 'endpoint', name: qualname,
+      method: attrs.method || 'ANY', path: attrs.path || qualname, framework: attrs.framework || ''
+    };
+  }
   const kind = type === 'class' || type === 'function' ? type : 'unknown';
-  return {
-    id, kind, file, name: qualname.split('.').pop(), qualname, fileName, dir, lang: languageOf(file)
-  };
+  return { ...base, kind, name: qualname.split('.').pop() };
 }
 
 export function buildModel(data) {
@@ -56,7 +64,7 @@ export function buildModel(data) {
   }
 
   const nodes = new Map();
-  graph.node_list.forEach(([id, attrs]) => nodes.set(String(id), describe(String(id), attrs?.node_type)));
+  graph.node_list.forEach(([id, attrs]) => nodes.set(String(id), describe(String(id), attrs || {})));
 
   const edges = [];
   const seen = new Set();
@@ -68,7 +76,7 @@ export function buildModel(data) {
     if (source === target || seen.has(key)) return;
     seen.add(key);
     [source, target].forEach((id) => {
-      if (!nodes.has(id)) nodes.set(id, describe(id, 'unknown'));
+      if (!nodes.has(id)) nodes.set(id, describe(id));
     });
     edges.push({ source, target, relation });
   });
@@ -80,7 +88,7 @@ export function buildModel(data) {
     if (n.kind !== 'file') files.get(n.file).push(n.id);
   });
   files.forEach((_, fileId) => {
-    if (!nodes.has(fileId)) nodes.set(fileId, describe(fileId, 'file'));
+    if (!nodes.has(fileId)) nodes.set(fileId, describe(fileId));
   });
 
   const outgoing = new Map();
@@ -95,7 +103,7 @@ export function buildModel(data) {
   });
 
   // Özet
-  const kindCounts = { file: 0, class: 0, function: 0, unknown: 0 };
+  const kindCounts = { file: 0, class: 0, function: 0, endpoint: 0, unknown: 0 };
   nodes.forEach((n) => { kindCounts[n.kind] += 1; });
   const relationCounts = {};
   edges.forEach((e) => { relationCounts[e.relation] = (relationCounts[e.relation] || 0) + 1; });
@@ -122,6 +130,7 @@ export function buildModel(data) {
     outgoing,
     incoming,
     focusIds: new Set((data.focus_nodes || []).map(String)),
+    api: data.api || null,
     stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
     hotspots
   };

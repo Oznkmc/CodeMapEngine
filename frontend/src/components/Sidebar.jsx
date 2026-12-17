@@ -1,7 +1,7 @@
-import { KINDS, RELATIONS, relationInfo } from '../theme.js';
+import { KINDS, RELATIONS, methodColor, relationInfo } from '../theme.js';
 import { CollapseIcon, ExpandIcon, LogoMark } from './icons.jsx';
 
-const RELATION_ORDER = ['calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
+const RELATION_ORDER = ['calls_api', 'handled_by', 'calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
 
 function Section({ title, children, aside }) {
   return (
@@ -73,7 +73,8 @@ function Summary({ model, repoLabel }) {
           ['Dosya', kindCounts.file],
           ['Sınıf', kindCounts.class],
           ['Fonksiyon', kindCounts.function],
-          ['Bağlantı', edgeCount]
+          ['Bağlantı', edgeCount],
+          ...(kindCounts.endpoint ? [['Uç nokta', kindCounts.endpoint], ['Veri varlığı', model.api?.stats.entities ?? 0]] : [])
         ].map(([label, value]) => (
           <div className="cm-stat" key={label}>
             <div className="cm-stat-value">{value.toLocaleString('tr-TR')}</div>
@@ -122,7 +123,7 @@ function ViewOptions({ model, filters, actions, hiddenFiles }) {
     >
       <div className="cm-subhead">Açık dosyalarda göster</div>
       <div className="cm-chips">
-        {['class', 'function'].map((k) => (
+        {(model.stats.kindCounts.endpoint ? ['endpoint', 'class', 'function'] : ['class', 'function']).map((k) => (
           <button
             key={k}
             type="button"
@@ -195,6 +196,49 @@ function Hotspots({ model, onSelect, selectedId }) {
   );
 }
 
+function ApiLinks({ model, onSelect, selectedId }) {
+  const stats = model.api?.stats;
+  if (!stats || (!stats.endpoints && !stats.client_calls)) return null;
+  const endpoints = Array.from(model.nodes.values())
+    .filter((n) => n.kind === 'endpoint')
+    .map((n) => ({
+      n,
+      callers: new Set(model.incoming.get(n.id).filter((e) => e.relation === 'calls_api').map((e) => e.source)).size
+    }))
+    .sort((a, b) => b.callers - a.callers || a.n.path.localeCompare(b.n.path))
+    .slice(0, 10);
+  const unmatched = stats.client_calls - stats.matched_calls;
+  return (
+    <Section title="API bağları">
+      <p className="cm-hint">
+        {stats.endpoints} uç nokta, {stats.client_calls} istemci çağrısı. {stats.matched_calls} çağrı projedeki bir
+        uç noktaya bağlandı{unmatched ? `; ${unmatched} çağrı dış servise ya da çözülemeyen bir adrese gidiyor` : ''}.
+      </p>
+      <ul className="cm-hotspots">
+        {endpoints.map(({ n, callers }) => (
+          <li key={n.id}>
+            <button
+              type="button"
+              className={`cm-hotspot${selectedId === n.id ? ' is-active' : ''}`}
+              onClick={() => onSelect(n.id)}
+              title={n.id}
+            >
+              <span className="cm-method" style={{ color: methodColor(n.method), borderColor: methodColor(n.method) }}>
+                {n.method}
+              </span>
+              <span className="cm-hotspot-text">
+                <span className="cm-mono">{n.path}</span>
+                <span className="cm-link-meta">{n.fileName}</span>
+              </span>
+              <span className="cm-hotspot-count" title="Bu uç noktayı çağıran yapı sayısı">{callers}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 export default function Sidebar(props) {
   const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId } = props;
   return (
@@ -213,6 +257,7 @@ export default function Sidebar(props) {
         {model && (
           <>
             <Summary model={model} repoLabel={repoLabel} />
+            <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} />
             <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
           </>

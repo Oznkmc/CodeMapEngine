@@ -1,5 +1,5 @@
 import { Handle, Position } from 'reactflow';
-import { KINDS } from '../theme.js';
+import { KINDS, methodColor } from '../theme.js';
 import { ChevronDown, ChevronRight, FileIcon } from './icons.jsx';
 
 /*
@@ -77,9 +77,31 @@ export function GroupNode({ data }) {
   );
 }
 
-/** Sınıf ya da fonksiyon. */
+/** HTTP uç noktası: metot rozeti + yol. */
+function EndpointBody({ info }) {
+  const color = methodColor(info.method);
+  return (
+    <>
+      <span className="cm-method" style={{ color, borderColor: color }}>{info.method}</span>
+      <div className="cm-node-text">
+        <div className="cm-node-name cm-mono">{info.path}</div>
+        <div className="cm-node-meta">{info.framework ? `${info.framework} uç noktası` : 'Uç nokta'}</div>
+      </div>
+    </>
+  );
+}
+
+/** Sınıf, fonksiyon ya da uç nokta. */
 export function SymbolNode({ data }) {
   const { info, state, focus } = data;
+  if (info.kind === 'endpoint') {
+    return (
+      <div className={`cm-node cm-symbol cm-endpoint is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+        <Handles />
+        <EndpointBody info={info} />
+      </div>
+    );
+  }
   const kind = KINDS[info.kind] || KINDS.unknown;
   const owner = info.qualname.includes('.') ? info.qualname.slice(0, info.qualname.lastIndexOf('.')) : '';
   return (
@@ -90,7 +112,10 @@ export function SymbolNode({ data }) {
       </span>
       <div className="cm-node-text">
         <div className="cm-node-name cm-mono">{info.name}</div>
-        <div className="cm-node-meta">{owner ? `${owner} içinde` : kind.label}</div>
+        <div className="cm-node-meta">
+          {info.role === 'entity' && <span className="cm-role">veri</span>}
+          {owner ? `${owner} içinde` : kind.label}
+        </div>
       </div>
     </div>
   );

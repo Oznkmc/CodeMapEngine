@@ -81,7 +81,7 @@ function ImpactSummary({ model, impact, node, onSelect }) {
   const levels = Array.from(byDistance.keys()).sort((a, b) => a - b);
   const direct = byDistance.get(1)?.length || 0;
   const total = impact.distance.size;
-  const what = node.kind === 'file' ? 'Bu dosyayı' : node.kind === 'class' ? 'Bu sınıfı' : 'Bu fonksiyonu';
+  const what = { file: 'Bu dosyayı', class: 'Bu sınıfı', endpoint: 'Bu uç noktayı' }[node.kind] || 'Bu fonksiyonu';
 
   return (
     <div className="cm-detail-block">
@@ -135,7 +135,8 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
         <div className="cm-details-title">
           <div className="cm-details-name cm-mono">{node.kind === 'file' ? node.fileName : node.qualname}</div>
           <div className="cm-details-path">
-            {kind.label} · {node.kind === 'file' ? node.dir || 'kök dizin' : node.file} · {node.lang}
+            {node.role === 'entity' ? 'Veri varlığı' : kind.label}
+            {node.framework ? ` (${node.framework})` : ''} · {node.kind === 'file' ? node.dir || 'kök dizin' : node.file} · {node.lang}
           </div>
         </div>
         <button type="button" className="cm-icon-btn" onClick={onClose} aria-label="Kapat" title="Kapat (Esc)">

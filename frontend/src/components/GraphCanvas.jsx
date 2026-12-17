@@ -4,6 +4,31 @@ import { IMPACT_COLOR, KINDS } from '../theme.js';
 import { FileNode, GroupNode, SymbolNode } from './nodes.jsx';
 
 const NODE_TYPES = { file: FileNode, fileGroup: GroupNode, symbol: SymbolNode };
+const MIN_ZOOM = 0.05;
+
+/**
+ * Düğümlerin kapsadığı alan, yerleşimden bilinen konum ve boyutlarla.
+ * React Flow'un fitView'ı yalnızca ölçülmüş (yani çizilmiş) düğümleri hesaba
+ * katar; onlyRenderVisibleElements açıkken ekran dışındaki düğümler hiç
+ * çizilmediği için yeni bir repo eski görünümün dışında kalınca sığdırma
+ * çalışmıyordu.
+ */
+function boundsOf(list, byId) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  list.forEach((n) => {
+    const parent = n.parentNode ? byId.get(n.parentNode) : null;
+    const x = n.position.x + (parent ? parent.position.x : 0);
+    const y = n.position.y + (parent ? parent.position.y : 0);
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x + (n.style?.width || 0));
+    y1 = Math.max(y1, y + (n.style?.height || 0));
+  });
+  return { x0, y0, x1, y1 };
+}
 
 function miniMapColor(node) {
   const state = node.data?.state;
@@ -19,8 +44,9 @@ function miniMapColor(node) {
  * etkilenen düğümler de çerçeveye alınır.
  */
 export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fitRequest, layoutKey }) {
-  const { fitView } = useReactFlow();
+  const { setViewport } = useReactFlow();
   const handled = useRef(null);
+  const wrapper = useRef(null);
 
   useEffect(() => {
     if (!fitRequest || handled.current === fitRequest.key || !nodes.length) return undefined;
@@ -33,32 +59,41 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
     }
     handled.current = fitRequest.key;
     const timer = setTimeout(() => {
-      fitView({
-        nodes: ids.length ? ids.map((id) => ({ id })) : undefined,
-        padding: ids.length === 1 ? 0.6 : 0.15,
-        maxZoom: ids.length ? 1.1 : 1,
-        duration: 450
-      });
+      const box = wrapper.current?.getBoundingClientRect();
+      if (!box?.width) return;
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const targets = ids.length ? ids.map((id) => byId.get(id)) : nodes;
+      const { x0, y0, x1, y1 } = boundsOf(targets, byId);
+      const padding = ids.length === 1 ? 0.6 : 0.15;
+      const width = Math.max(1, x1 - x0) * (1 + 2 * padding);
+      const height = Math.max(1, y1 - y0) * (1 + 2 * padding);
+      const zoom = Math.max(MIN_ZOOM, Math.min(box.width / width, box.height / height, ids.length ? 1.1 : 1));
+      setViewport(
+        { x: box.width / 2 - ((x0 + x1) / 2) * zoom, y: box.height / 2 - ((y0 + y1) / 2) * zoom, zoom },
+        { duration: 450 }
+      );
     }, 40);
     return () => clearTimeout(timer);
-  }, [fitRequest, nodes, layoutKey, fitView]);
+  }, [fitRequest, nodes, layoutKey, setViewport]);
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={NODE_TYPES}
-      onNodeClick={(_, node) => onNodeClick(node.id)}
-      onPaneClick={onPaneClick}
-      nodesConnectable={false}
-      onlyRenderVisibleElements
-      minZoom={0.05}
-      maxZoom={2}
-      proOptions={{ hideAttribution: true }}
-    >
-      <Background variant="dots" gap={20} size={1.2} color="#D0D5DD" />
-      <Controls showInteractive={false} position="bottom-left" />
-      <MiniMap pannable zoomable nodeColor={miniMapColor} nodeStrokeWidth={0} maskColor="rgba(246,247,249,0.75)" />
-    </ReactFlow>
+    <div ref={wrapper} className="cm-flow">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        onNodeClick={(_, node) => onNodeClick(node.id)}
+        onPaneClick={onPaneClick}
+        nodesConnectable={false}
+        onlyRenderVisibleElements
+        minZoom={MIN_ZOOM}
+        maxZoom={2}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background variant="dots" gap={20} size={1.2} color="#D0D5DD" />
+        <Controls showInteractive={false} position="bottom-left" />
+        <MiniMap pannable zoomable nodeColor={miniMapColor} nodeStrokeWidth={0} maskColor="rgba(246,247,249,0.75)" />
+      </ReactFlow>
+    </div>
   );
 }
