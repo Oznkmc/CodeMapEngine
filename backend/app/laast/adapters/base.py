@@ -40,6 +40,11 @@ STRING_RE = re.compile(r'^[A-Za-z@$]*("""|\'\'\'|"|\'|`)(.*)\1$', re.S)
 Handler = Callable[[Node, "FileContext", "Scope"], "Scope"]
 
 
+def has_literal(text: str) -> bool:
+    """İfade metni bir string sabit içeriyor mu? ("/a/" + id, {method: 'POST'})"""
+    return any(q in text for q in ('"', "'", "`"))
+
+
 @dataclass(frozen=True)
 class Scope:
     """Gezinti sırasında içinde bulunulan en yakın tanım."""
@@ -266,8 +271,10 @@ class LanguageAdapter:
         qualifier, name = callee
         if IDENTIFIER_RE.match(name):
             args = self.arguments(self.call_arguments_node(node), ctx)
-            if not any(a.is_string for a in args):
-                args = []  # bellek: yalnızca string içeren çağrıların argümanlarını sakla
+            if not any(a.is_string or has_literal(a.value) for a in args):
+                # bellek: yalnızca string içeren çağrıların argümanlarını sakla
+                # ("/api/x", "http://host/" + id, { method: "POST" } ...)
+                args = []
             self._add_ref(scope, RefKind.CALL, name, node, qualifier=qualifier, arguments=args)
         return scope
 

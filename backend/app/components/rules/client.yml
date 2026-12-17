@@ -1,0 +1,109 @@
+# İstemci (HTTP çağrısı) kuralları — alanlar için server.yml'ye bakın.
+#
+#   method_pattern  diğer argümanların metninde metodu arayan düzenli ifade
+#                   (fetch(url, { method: "POST" }))
+#   Yol argümanı bir HTTP yoluna benzemiyorsa ("/" içermiyorsa) çağrı yok sayılır.
+
+# --- JavaScript / TypeScript --------------------------------------------------
+
+- id: fetch
+  framework: fetch
+  kind: client
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: 'fetch'
+  qualifier: '|window|globalThis|self'
+  method: GET
+  method_pattern: 'method\s*:\s*["''`](?P<method>\w+)'
+  path: [0]
+
+- id: http-client-verb
+  framework: axios/HttpClient
+  kind: client
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: '(?P<method>get|post|put|delete|patch)'
+  qualifier: '(?:this\.)?(?:axios|ky|got|superagent|request|\$|jQuery|\$?http\w*|\w*[aA]pi|\w*[cC]lient|\w*[hH]ttp\w*)'
+  path: [0]
+
+- id: axios-call
+  framework: axios
+  kind: client
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: 'axios'
+  qualifier: ''
+  method: GET
+  method_pattern: 'method\s*:\s*["''`](?P<method>\w+)'
+  path: [0]
+  path_pattern: 'url\s*:\s*(?P<path>[^,}\n]+)'
+
+- id: jquery-ajax
+  framework: jQuery
+  kind: client
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: 'ajax'
+  qualifier: '\$|jQuery'
+  method: GET
+  method_pattern: '(?:type|method)\s*:\s*["''`](?P<method>\w+)'
+  path_pattern: 'url\s*:\s*(?P<path>[^,}\n]+)'
+
+# --- Python --------------------------------------------------------------------
+
+- id: python-requests
+  framework: requests/httpx
+  kind: client
+  languages: [python]
+  target: call
+  call: '(?P<method>get|post|put|delete|patch)'
+  qualifier: '(?:self\.)?(?:requests|httpx|\w*session|\w*client)'
+  path: [0, url]
+
+# --- C# --------------------------------------------------------------------------
+
+- id: dotnet-httpclient
+  framework: HttpClient
+  kind: client
+  languages: [csharp]
+  target: call
+  call: '(?P<method>Get|Post|Put|Delete|Patch)(?:Async|FromJsonAsync|AsJsonAsync|StringAsync|StreamAsync|ByteArrayAsync)'
+  path: [0, requestUri]
+
+# --- Java ------------------------------------------------------------------------
+
+- id: resttemplate-verb
+  framework: RestTemplate
+  kind: client
+  languages: [java]
+  target: call
+  call: '(?P<method>get|post|patch)For(?:Object|Entity|Location)'
+  path: [0]
+
+- id: resttemplate-put-delete
+  framework: RestTemplate
+  kind: client
+  languages: [java]
+  target: call
+  call: '(?P<method>put|delete)'
+  qualifier: '(?:this\.)?\w*[rR]est[tT]emplate'
+  path: [0]
+
+- id: resttemplate-exchange
+  framework: RestTemplate
+  kind: client
+  languages: [java]
+  target: call
+  call: 'exchange'
+  qualifier: '(?:this\.)?\w*[tT]emplate'
+  method_pattern: 'HttpMethod\.(?P<method>\w+)'
+  path: [0]
+
+- id: webclient-uri
+  framework: WebClient
+  kind: client
+  languages: [java]
+  target: call
+  call: 'uri'
+  qualifier: '.*\b(?P<method>get|post|put|delete|patch)\(\)'
+  path: [0]

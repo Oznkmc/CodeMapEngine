@@ -31,6 +31,14 @@ class GraphBuilder:
         for func_name in parsed_data.get("functions", []):
             self.graph.add_node(func_name, node_type="function")
 
+        for endpoint in parsed_data.get("endpoints", []):
+            attrs = {k: v for k, v in endpoint.items() if k != "id"}
+            self.graph.add_node(endpoint["id"], node_type="endpoint", **attrs)
+
+        for node_id, role in parsed_data.get("roles", {}).items():
+            if node_id in self.graph:
+                self.graph.nodes[node_id]["role"] = role
+
     def add_relationship(self, source: str, target: str, relation_type: str = "uses"):
         self.graph.add_edge(source, target, relation_type=relation_type)
 

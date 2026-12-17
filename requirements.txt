@@ -7,4 +7,5 @@ tree-sitter-typescript>=0.23,<0.24
 tree-sitter-c-sharp>=0.23,<0.24
 tree-sitter-java>=0.23,<0.24
 networkx>=3.3,<4.0
+PyYAML>=6.0,<7.0
 GitPython>=3.1,<4.0

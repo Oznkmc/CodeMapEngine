@@ -1,0 +1,144 @@
+# Sunucu uç noktası kuralları
+#
+# Alanlar
+#   id          kuralın adı (sonuçta "rule" olarak görünür)
+#   framework   kullanıcıya gösterilen çerçeve adı
+#   kind        endpoint  -> uç nokta üretir
+#               prefix    -> aynı sınıftaki / dosyadaki uç noktalara yol öneki verir
+#   languages   LAAST dil adları: python, javascript, typescript, tsx, csharp, java
+#   target      function | type  -> anotasyonlara bakılır
+#               call             -> çağrılara (LReference) bakılır
+#   annotation  anotasyon adı için düzenli ifade (tam eşleşme)
+#   call        çağrılan adın düzenli ifadesi;  qualifier: niteleyicinin (app, router ...)
+#               (?P<method>...) grubu HTTP metodunu verir
+#   method      grup yoksa varsayılan metot (yoksa ANY = her metot)
+#   method_args metodu taşıyan anahtar kelimeli argümanlar (methods=["POST"])
+#   path        yolu taşıyan argümanlar sırayla: sayı = konum, metin = anahtar kelime
+#   path_pattern argüman metninde yolu bulan düzenli ifade, (?P<path>...) grubuyla
+#               ($.ajax({ url: "/x" }) gibi yolun bir nesnenin içinde olduğu durumlar)
+#   path_required  yol bulunamazsa kural uygulanmaz (varsayılan: hayır)
+#   min_args    en az argüman sayısı (Express: yol + işleyici)
+
+# --- Python: FastAPI, Flask --------------------------------------------------
+
+- id: python-verb-decorator
+  framework: FastAPI/Flask
+  kind: endpoint
+  languages: [python]
+  target: function
+  annotation: '(?:\w+\.)+(?P<method>get|post|put|delete|patch)'
+  path: [0, path, rule]
+  path_required: true
+
+- id: flask-route
+  framework: Flask
+  kind: endpoint
+  languages: [python]
+  target: function
+  annotation: '(?:\w+\.)+route'
+  method: GET
+  method_args: [methods]
+  path: [0, rule]
+  path_required: true
+
+- id: python-router-prefix
+  framework: FastAPI/Flask
+  kind: prefix
+  languages: [python]
+  target: call
+  call: 'APIRouter|Blueprint'
+  path: [prefix, url_prefix]
+  path_required: true
+
+# --- Java: Spring ------------------------------------------------------------
+
+- id: spring-verb-mapping
+  framework: Spring
+  kind: endpoint
+  languages: [java]
+  target: function
+  annotation: '(?P<method>Get|Post|Put|Delete|Patch)Mapping'
+  path: [0, value, path]
+
+- id: spring-request-mapping
+  framework: Spring
+  kind: endpoint
+  languages: [java]
+  target: function
+  annotation: 'RequestMapping'
+  method_args: [method]
+  path: [0, value, path]
+
+- id: spring-class-prefix
+  framework: Spring
+  kind: prefix
+  languages: [java]
+  target: type
+  annotation: 'RequestMapping'
+  path: [0, value, path]
+
+# --- C#: ASP.NET Core --------------------------------------------------------
+
+- id: aspnet-verb-attribute
+  framework: ASP.NET Core
+  kind: endpoint
+  languages: [csharp]
+  target: function
+  annotation: 'Http(?P<method>Get|Post|Put|Delete|Patch)'
+  path: [0, template]
+
+- id: aspnet-action-route
+  framework: ASP.NET Core
+  kind: endpoint
+  languages: [csharp]
+  target: function
+  annotation: 'Route'
+  path: [0, template]
+
+- id: aspnet-controller-route
+  framework: ASP.NET Core
+  kind: prefix
+  languages: [csharp]
+  target: type
+  annotation: 'Route'
+  path: [0, template]
+
+- id: aspnet-minimal-api
+  framework: ASP.NET Core
+  kind: endpoint
+  languages: [csharp]
+  target: call
+  call: 'Map(?P<method>Get|Post|Put|Delete|Patch)'
+  path: [0, pattern]
+  path_required: true
+  min_args: 2
+
+# --- JavaScript / TypeScript: Express, NestJS ---------------------------------
+
+- id: express-route
+  framework: Express
+  kind: endpoint
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: '(?P<method>get|post|put|delete|patch|all)'
+  qualifier: 'app|server|fastify|\w*[rR]outer|\w*[aA]pp'
+  path: [0]
+  path_required: true
+  path_starts_with_slash: true
+  min_args: 2
+
+- id: nest-verb-decorator
+  framework: NestJS
+  kind: endpoint
+  languages: [typescript, tsx, javascript]
+  target: function
+  annotation: '(?P<method>Get|Post|Put|Delete|Patch|All)'
+  path: [0]
+
+- id: nest-controller
+  framework: NestJS
+  kind: prefix
+  languages: [typescript, tsx, javascript]
+  target: type
+  annotation: 'Controller'
+  path: [0, path]

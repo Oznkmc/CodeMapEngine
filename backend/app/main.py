@@ -77,6 +77,7 @@ def analyze_impact(request: AnalyzeRequest):
             "message": "Repo başarıyla analiz edildi!",
             "focus_nodes": focus_nodes,
             "graph_data": builder.get_graph_summary(),
+            "api": parsed_data.get("api", {}),
         }
     except InvalidRepoUrlError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

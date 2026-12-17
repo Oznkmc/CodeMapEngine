@@ -1,0 +1,46 @@
+# Veri varlığı (DTO / ORM modeli) kuralları — alanlar için server.yml'ye bakın.
+#
+#   inherits   üst türlerden birinin kısa adı için düzenli ifade
+#   type_kind  LAAST tür çeşidi: class, interface, enum, struct, record
+
+- id: python-model-base
+  framework: Pydantic/SQLAlchemy/Django
+  kind: entity
+  languages: [python]
+  target: type
+  inherits: 'BaseModel|SQLModel|Model|DeclarativeBase|Serializer|ModelSerializer'
+
+- id: python-dataclass
+  framework: dataclass
+  kind: entity
+  languages: [python]
+  target: type
+  annotation: '(?:dataclasses\.)?dataclass'
+
+- id: jpa-entity
+  framework: JPA
+  kind: entity
+  languages: [java]
+  target: type
+  annotation: 'Entity|Table|Document|Embeddable|MappedSuperclass'
+
+- id: record-type
+  framework: record
+  kind: entity
+  languages: [java, csharp]
+  target: type
+  type_kind: [record]
+
+- id: ef-table
+  framework: Entity Framework
+  kind: entity
+  languages: [csharp]
+  target: type
+  annotation: 'Table'
+
+- id: ts-orm-entity
+  framework: TypeORM/Mongoose
+  kind: entity
+  languages: [typescript, tsx, javascript]
+  target: type
+  annotation: 'Entity|Schema'
