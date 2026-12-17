@@ -9,12 +9,12 @@
 
 | # | Sunumdaki iddia / bileşen | Dayandığı kaynak | Koddaki durum | Faz |
 |---|---|---|---|---|
-| 1 | Hataya toleranslı ayrıştırma (Tree-sitter) | MLCPD, stsearch | ✅ Var. Python, JS, TS/TSX, C# ayrıştırılıyor; bozuk dosya analizi durdurmuyor. | — |
+| 1 | Hataya toleranslı ayrıştırma (Tree-sitter) | MLCPD, stsearch | ✅ Var. Python, JS, TS/TSX, C#, Java ayrıştırılıyor; bozuk dosya analizi durdurmuyor. | — |
 | 2 | Dosya / sınıf / fonksiyon grafı, çağrı-import-kalıtım kenarları | Sadyrin vd. (ASG) | ✅ Var (`code_parser.py`, `graph/builder.py`). | — |
 | 3 | Blast-radius (etki yarıçapı) ve budama | CIG fikri | 🟡 Basit hâli var: `nx.ancestors` ile ulaşılabilirlik. Ağırlık, skor, risk sınıfı yok. | 5 |
-| 4 | **LAAST** — dilden bağımsız ara temsil | Curtis 2022, Schiewe vd., LARA | ❌ Yok. Ayrıştırıcı doğrudan graf düğümü üretiyor; dile özgü kod tek sınıfta karışık. | 1 |
-| 5 | Yüksek seviyeli bileşen tespiti (uç nokta, veri varlığı) | ReSSA, Schiewe | ❌ Yok. "API ImpactGuard" adının özü bu. | 2 |
-| 6 | Diller arası bağ (TS ön yüz → Python/Java servis) | LAAST, slayt 4 | ❌ Yok. Sadece aynı dil içindeki import/çağrılar çözülüyor. | 2 |
+| 4 | **LAAST** — dilden bağımsız ara temsil | Curtis 2022, Schiewe vd., LARA | ✅ Var (`backend/app/laast/`), 4 dil adaptörü. | 1 |
+| 5 | Yüksek seviyeli bileşen tespiti (uç nokta, veri varlığı) | ReSSA, Schiewe | ✅ Var (`backend/app/components/`), YAML kurallarıyla 6 sunucu, 8 istemci çerçevesi. | 2 |
+| 6 | Diller arası bağ (TS ön yüz → Python/Java servis) | LAAST, slayt 4 | ✅ Var: `calls_api` kenarı; Train Ticket'ta 211 servisler arası çağrının 203'ü bağlandı. | 2 |
 | 7 | ORM ve SQL'den **veritabanı şeması çıkarımı** | slayt 7 | ❌ Yok. | 3 |
 | 8 | ASG'nin **Neo4j**'e yazılması, Cypher sorguları | Sadyrin vd. | ❌ Yok. Graf yalnızca bellekte (NetworkX), her istekte yeniden kuruluyor. | 4 |
 | 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ❌ Yok. | 5 |
@@ -24,7 +24,9 @@
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
 | 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
 
-**Özet:** Bugünkü kod, sunumdaki dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyor. Tezin özgün katkısı olacak üç şey — **LAAST**, **diller arası API/DB bağları** ve **ölçülmüş etki analizi** — henüz başlamadı.
+**Özet (güncel, Faz 2 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ve **diller arası API bağları** tamamlandı. **Veritabanı bağları** (Faz 3), **Neo4j** (Faz 4) ve **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) sırada.
+
+*İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
 ### Koddaki somut gözlemler
 
@@ -97,6 +99,10 @@ Tezin teorik çekirdeği; Curtis (2022) ve LARA'daki "sanal AST" fikrinin bu pro
 **Çıktı:** 5 dil, ortak şema, mevcut özellikler kaybolmadan yeni katman üzerinde çalışıyor.
 
 ### Faz 2 — Bileşen tespiti ve diller arası API bağları (26 Oca – 15 Şub, 3 hafta)
+
+> ✅ **Tamamlandı (17 Ara 2026).** `backend/app/components/`: YAML kural motoru (`rules/server.yml`, `client.yml`, `entities.yml`), yol normalleştirme, `(metot, yol)` eşleştirmesi; grafa `endpoint` düğümü ile `handled_by` ve `calls_api` kenarları. Desteklenen: FastAPI, Flask, Express, NestJS, ASP.NET Core, Spring; `fetch`, `axios`, `$.ajax`, `requests`, `HttpClient`, `RestTemplate`, `WebClient`. Train Ticket (703 dosya, 4 sn): 263 uç nokta, 211 `RestTemplate` çağrısının 203'ü bağlandı, belirsiz eşleşme yok. Arayüz: uç nokta düğümü, "API bağları" paneli; büyük graflar için ELK Web Worker'da ve güvenli yerleşim stratejisiyle.
+>
+> Bilinen sınırlar: değişkende tutulan adresler (`fetch(url)`), Express'te `app.use("/api", router)` ile verilen dosyalar arası önekler, FastAPI `include_router(prefix=...)` önekleri ve Feign istemcileri çözülmüyor. Sonek eşleşmesi bunların bir kısmını telafi ediyor.
 
 "API ImpactGuard" adının karşılığı. ReSSA'nın kural tabanlı yaklaşımı + PolyglotPiranha'nın bildirimsel kural fikri.
 

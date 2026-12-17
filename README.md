@@ -5,8 +5,9 @@ sistemde neleri etkileyeceğini (etki yarıçapı / *blast radius*) gösteren st
 analiz aracı. Bitirme projesi.
 
 Bir GitHub reposunun adresini verirsiniz; araç kodu Tree-sitter ile ayrıştırır,
-dosya–sınıf–fonksiyon düzeyinde yönlü bir graf kurar ve isterseniz seçtiğiniz
-düğüme bağımlı olan her şeyi vurgular.
+dosya–sınıf–fonksiyon düzeyinde yönlü bir graf kurar, HTTP uç noktalarını ve
+onları çağıran istemci kodunu (başka bir dilde olsa bile) birbirine bağlar ve
+seçtiğiniz düğüme bağımlı olan her şeyi vurgular.
 
 ## Desteklenen diller
 
@@ -36,6 +37,9 @@ LAAST          backend/app/laast/model.py    dilden bağımsız ortak şema
 Bağlayıcı      backend/app/laast/linker.py   kısa adları gerçek düğümlere bağlar → ilişkiler
    │
    ▼
+Bileşenler     backend/app/components/       kurallarla uç nokta, istemci çağrısı, veri varlığı;
+   │                                         çağrıları uç noktalara bağlar (diller arası)
+   ▼
 GraphBuilder   backend/app/graph/builder.py  NetworkX yönlü grafı, etki yarıçapı, budama
    │
    ▼
@@ -46,7 +50,7 @@ React Flow     frontend/src/App.jsx          grafı çizer, etkilenen düğümle
 ```
 
 Düğüm kimlikleri benzersizdir: `src/App.jsx` (dosya), `pkg/mod.py::Service`
-(sınıf), `pkg/mod.py::Service.run` (metot).
+(sınıf), `pkg/mod.py::Service.run` (metot), `pkg/api.py::GET /users/{id}` (uç nokta).
 
 ### LAAST (Dilden Bağımsız Soyut Sözdizimi Ağacı)
 
@@ -71,6 +75,40 @@ Bir klasörün LAAST'ını görmek için:
 python -m backend.app.laast <klasör>                # özet istatistik
 python -m backend.app.laast <klasör> -o laast.json  # tam LAAST (JSON)
 ```
+
+### Uç noktalar ve diller arası API bağları
+
+Kurallar `backend/app/components/rules/*.yml` dosyalarındadır; her kural bir
+LAAST desenini (anotasyon, çağrı, kalıtım) bir bileşene eşler. Yeni bir
+çerçeveyi desteklemek çoğu zaman yalnızca bir kural eklemektir.
+
+| | Python | JS / TS | C# | Java |
+|---|---|---|---|---|
+| Sunucu uç noktası | FastAPI, Flask (`APIRouter` / `Blueprint` öneki) | Express, NestJS | ASP.NET Core (`[Route]`, `[HttpGet]`, minimal API) | Spring (`@RequestMapping` öneki) |
+| İstemci çağrısı | `requests`, `httpx` | `fetch`, `axios`, `$.ajax`, `HttpClient` | `HttpClient` | `RestTemplate`, `WebClient` |
+| Veri varlığı | Pydantic, SQLAlchemy, Django, `@dataclass` | TypeORM / Mongoose | `record`, `[Table]` | `@Entity`, `record` |
+
+Yollar karşılaştırılmadan önce normalleştirilir: `{id}`, `:id`, `<int:id>`,
+`${id}`, `"/users/" + id` hepsi aynı değişken parçaya iner; adres ve sorgu
+kısmı atılır. Bir çağrı, HTTP metodu uyan ve yolu tam (ya da en az iki sabit
+parçayla sonek olarak) eşleşen uç noktaya bağlanır.
+
+Grafa eklenenler:
+
+```
+dosya     --contains-->   uç nokta
+uç nokta  --handled_by--> işleyici fonksiyon
+çağıran   --calls_api-->  uç nokta
+```
+
+Böylece bir işleyiciyi değiştirmenin etkisi uç noktaya, oradan da onu çağıran
+ön yüz ya da başka bir servisteki koda yayılır. Örnek: `tests/fixtures/polyglot`
+(TypeScript ön yüz + FastAPI, Spring, ASP.NET, Express servisleri).
+
+[Train Ticket](https://github.com/FudanSELab/train-ticket) mikroservis sisteminde
+(703 dosya) 263 uç nokta bulunur. Servisler arası 211 `RestTemplate` çağrısının
+203'ü doğru uç noktaya bağlanır. Ön yüzdeki `$.ajax` çağrılarının çoğu
+eşleşmez; bunlar arka uçta artık bulunmayan eski adreslere gidiyor.
 
 ## Kurulum
 
@@ -127,7 +165,8 @@ Tarayıcıda <http://localhost:5173> adresini açın. Vite, `/api` isteklerini
 ```
 
 `target_node` boş bırakılırsa tüm graf döner; doluysa yalnızca o düğüm ve ona
-bağımlı olanlar kalır. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
+bağımlı olanlar kalır. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
+(bağlandıkları uç noktalarla), veri varlıklarını ve özet sayıları içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
 `502` repo indirilemedi.
 
 Yalnızca herkese açık `https://github.com/...` adresleri kabul edilir.
@@ -149,6 +188,7 @@ Her push'ta GitHub Actions aynı kontrolleri çalıştırır (`.github/workflows
 
 ## Yol haritası
 
-Planlanan çalışmalar (LAAST ara temsili, diller arası API bağları, veritabanı
+Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
+tespiti ve diller arası API bağları (Faz 2). Planlanan çalışmalar (veritabanı
 şeması çıkarımı, Neo4j, ağırlıklı etki grafı, değerlendirme) için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.
