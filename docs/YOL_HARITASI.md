@@ -16,7 +16,7 @@
 | 5 | Yüksek seviyeli bileşen tespiti (uç nokta, veri varlığı) | ReSSA, Schiewe | ✅ Var (`backend/app/components/`), YAML kurallarıyla 6 sunucu, 8 istemci çerçevesi. | 2 |
 | 6 | Diller arası bağ (TS ön yüz → Python/Java servis) | LAAST, slayt 4 | ✅ Var: `calls_api` kenarı; Train Ticket'ta 211 servisler arası çağrının 203'ü bağlandı. | 2 |
 | 7 | ORM ve SQL'den **veritabanı şeması çıkarımı** | slayt 7 | ✅ Var (`backend/app/database/`): 5 ORM, `.sql` dosyaları, koddaki SQL; tablo okuma/yazma kenarları. | 3 |
-| 8 | ASG'nin **Neo4j**'e yazılması, Cypher sorguları | Sadyrin vd. | ❌ Yok. Graf yalnızca bellekte (NetworkX), her istekte yeniden kuruluyor. | 4 |
+| 8 | ASG'nin **Neo4j**'e yazılması, Cypher sorguları | Sadyrin vd. | ✅ Var (`backend/app/graph/store.py`, `neo4j_store.py`): commit başına snapshot, önbellek, hazır Cypher sorguları, snapshot farkı. | 4 |
 | 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ❌ Yok. | 5 |
 | 10 | Graf metrikleri (genişlik, derinlik, aracılık, kararlılık) | Hu vd. (PyPI) | ❌ Yok. | 5 |
 | 11 | Mimari sapma (architectural drift) tespiti | Nord vd. | ❌ Yok. Hedef mimarinin tanımlanabileceği bir yer yok. | 5 |
@@ -24,7 +24,7 @@
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
 | 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
 
-**Özet (güncel, Faz 3 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ile **diller arası API ve veritabanı bağları** tamamlandı. Ön yüzden tablo kolonuna kadar tek grafta yol bulunabiliyor. **Neo4j** (Faz 4) ve **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) sırada.
+**Özet (güncel, Faz 4 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ile **diller arası API ve veritabanı bağları** tamamlandı. Ön yüzden tablo kolonuna kadar tek grafta yol bulunabiliyor. Graf artık **Neo4j**'de commit başına saklanıyor ve Cypher ile sorgulanabiliyor. Sırada **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) var.
 
 *İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
@@ -129,7 +129,7 @@ Tezin teorik çekirdeği; Curtis (2022) ve LARA'daki "sanal AST" fikrinin bu pro
 > - **Graf:** `table`/`column` düğümleri; `maps_to`, `foreign_key`, `reads_table`, `writes_table` kenarları.
 > - **Kapsam:** Mikroservislerde tablolar servise göre ayrılır.
 > - **LAAST eklemeleri:** alan anotasyonları, ilk değer ve tür metni; string atanan değişkenler için `LConstant`.
-> - **Train Ticket (0,3 sn):** 28 tablo, 190 kolon; 27 varlığın tümü eşlendi; 150 yazma, 445 okuma erişimi. `orders.status` kolonunun etkisi ön yüze (`client_order_list.js`) kadar 157 yapıya ulaşıyor.
+> - **Train Ticket (0,3 sn):** 28 tablo, 190 kolon; 27 varlığın tümü eşlendi; 150 yazma, 445 okuma erişimi. `orders.status` kolonunun etkisi ön yüze (`client_order_list.js`) kadar 157 yapıya ulaşıyor (Faz 4'teki bağlayıcı düzeltmesinden sonra 300).
 > - **Arayüz:** tablo/kolon düğümleri ve "Veritabanı" paneli.
 > - **Yan düzeltmeler:**
 >   - Bağlayıcının "projede tek tanım" eşleşmesi artık aynı dil ailesiyle sınırlı. Önceden TS'teki `axios.get` Java'daki bir `get` metoduna bağlanabiliyordu.
@@ -167,6 +167,37 @@ Slayt 7'deki "araç parçalanmışlığını giderme" iddiası.
 5. Analiz sonuçlarını `commit_sha` ile önbelleğe al; aynı commit tekrar ayrıştırılmasın.
 
 **Çıktı:** Kalıcı graf, sorgulanabilir geçmiş.
+
+> ✅ **Tamamlandı (18 Ara 2026).**
+> - **Depolar:**
+>   - `GraphStore` arayüzü.
+>   - `NetworkXStore`: bellekte, varsayılan; en son kullanılan 8 snapshot tutulur.
+>   - `Neo4jStore`: `NEO4J_URI` verilirse kullanılır. Neo4j'ye ulaşılamazsa bellek deposuna düşülür.
+> - **Neo4j modeli:**
+>   - Her düğüm `:CodeNode` ile birlikte `:File`, `:Class`, `:Function`, `:Endpoint`, `:Table`, `:Column` ya da `:Entity` etiketlerinden birini alır.
+>   - Grafın her ilişkisi aynı adlı bir Neo4j ilişkisi olur (`:CALLS`, `:WRITES_TABLE` …).
+>   - Düğümler `repo` ve `commit_sha` taşır; snapshot'ın kendisi `:Snapshot` düğümüdür ve API/veritabanı özetlerini de saklar.
+>   - Toplu yazma 2000'lik `UNWIND` gruplarıyla yapılır. Aynı commit yeniden yazılırsa eskisi silinir.
+> - **Önbellek:** `git ls-remote` ile son commit, indirmeden öğrenilir. Aynı commit depodan okunur; Train Ticket'ta 17 sn yerine 2,6 sn sürüyor. `refresh` ile atlanabilir.
+> - **Sorgular** (`backend/app/graph/queries.py`): `endpoints_writing_table`, `unauthenticated_writes`, `table_users`.
+>   - Her birinin Cypher metni ve NetworkX karşılığı var; testler gerçek Neo4j'de ikisinin aynı sonucu verdiğini doğruluyor.
+>   - Kimlik doğrulama sorgusu için sembollerin anotasyon adları grafa taşındı.
+> - **Fark:** `GET /api/diff` iki commit arasında eklenen ve silinen düğüm ve kenarları verir. Neo4j'de bu Cypher'la hesaplanır.
+> - **API:** `/api/snapshots`, `/api/queries`, `/api/query`, `/api/diff`; analiz yanıtına `snapshot` alanı eklendi.
+> - **Altyapı:** `docker-compose.yml` (Neo4j + backend), `Dockerfile`, `.env.example`. CI'da Neo4j servisi var, Neo4j testleri her push'ta çalışıyor.
+> - **Train Ticket sonuçları:**
+>   - 5.713 düğüm ve 17.470 kenar Neo4j'ye yazıldı.
+>   - 58 uç nokta 20 tabloya yazıyor. `orders` tablosuna yazan 7 uç noktanın ikisi `GET` isteği; HTTP anlamına aykırı bir bulgu.
+> - **Yan düzeltme (bağlayıcı):** `service.create()` gibi başka bir nesne üzerinden yapılan çağrı, çağıran metotla aynı adı taşıyorsa çağıranın kendisine çözülüp öz-döngü diye atılıyordu. Train Ticket'taki denetleyicilerin çoğu bu desende.
+>   - Düzeltmeyle 377 çağrı kenarı eklendi.
+>   - Tabloya yazan uç nokta sayısı 29'dan 58'e çıktı.
+>   - `orders.status` etkisi 157'den 300 yapıya çıktı.
+>
+> **Bilinen sınırlar:**
+> - Kimlik doğrulama yalnızca anotasyonlardan okunuyor. Train Ticket gibi yol tabanlı güvenlik (`antMatchers`) kullanan projelerde sorgu tüm yazan uç noktaları döndürüyor.
+> - Snapshot'lar her commit için tam kopya; graflar arasında ortak düğüm paylaşılmıyor. Bu, birkaç düzine commit için sorun değil.
+> - Önbellek varsayılan dalın son commit'ine bakıyor; eski bir commit'i analiz etmek henüz mümkün değil.
+> - Arayüzde snapshot listesi ve sorgu paneli yok; şimdilik API üzerinden (Faz 6).
 
 ### Faz 5 — CIG, metrikler ve mimari sapma (23 Mar – 19 Nis, 4 hafta)
 

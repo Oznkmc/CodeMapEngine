@@ -49,7 +49,10 @@ Veritabanı     backend/app/database/         ORM + .sql dosyaları → tablo, k
 GraphBuilder   backend/app/graph/builder.py  NetworkX yönlü grafı, etki yarıçapı, budama
    │
    ▼
-FastAPI        backend/app/main.py           POST /api/analyze
+Graf deposu    backend/app/graph/store.py    commit başına snapshot: Neo4j (kalıcı) ya da bellek;
+   │                                         aynı commit yeniden ayrıştırılmaz
+   ▼
+FastAPI        backend/app/main.py           analiz, sorgu, snapshot farkı
    │
    ▼
 React Flow     frontend/src/App.jsx          grafı çizer, etkilenen düğümleri vurgular
@@ -152,12 +155,56 @@ zinciriyle ön yüze ulaşır.
 
 Train Ticket'ta 28 tablo ve 190 kolon bulunur; 27 JPA varlığının hepsi tablosuna
 eşlenir. Kod 150 yerde tablolara yazar, 445 yerde okur. `orders.status`
-kolonundaki bir değişiklik ön yüzdeki `client_order_list.js`'e kadar 157 yapıyı
+kolonundaki bir değişiklik ön yüzdeki `client_order_list.js`'e kadar 300 yapıyı
 etkiler.
 
 Etki tablo düzeyindedir: bir fonksiyon `orders` tablosunu kullanıyorsa,
 tablonun herhangi bir kolonunun değişmesinden etkilenmiş sayılır. Bu bilinçli
 bir üst kestirimdir; kolon düzeyinde inceltme Faz 5'in konusudur.
+
+### Neo4j ve sorgulanabilir geçmiş
+
+Her analiz, reponun o anki commit'i için bir **snapshot** olarak saklanır.
+`NEO4J_URI` verilmişse snapshot Neo4j'ye, verilmemişse belleğe yazılır.
+Neo4j'ye bağlanılamazsa backend bellek deposuyla çalışmaya devam eder.
+
+Önbellek şöyle çalışır: aynı repo yeniden istendiğinde son commit önce
+`git ls-remote` ile öğrenilir. O commit daha önce analiz edildiyse repo
+indirilmez ve graf depodan okunur. Train Ticket'ta bu, analizi 17 saniyeden
+2,6 saniyeye indirir.
+
+Neo4j'deki model:
+
+```
+(:CodeNode:File | :Class | :Function | :Endpoint | :Table | :Column  [:Entity])
+    id, repo, commit_sha, node_type, annotations, method, path, ...
+()-[:CALLS | :USES | :CONTAINS | :HANDLED_BY | :CALLS_API | :WRITES_TABLE | :READS_TABLE ...]->()
+(:Snapshot {repo, commit_sha, created_at, nodes, edges})
+```
+
+Hazır sorgular (`GET /api/queries` Cypher metinlerini döndürür):
+
+| Sorgu | Ne bulur |
+|---|---|
+| `endpoints_writing_table` | Bir tabloya doğrudan ya da en fazla 6 çağrı ötede yazan uç noktalar |
+| `unauthenticated_writes` | Tabloya yazan ama işleyicisinde ya da sınıfında `@PreAuthorize`, `[Authorize]`, `@login_required` gibi bir anotasyon bulunmayan uç noktalar |
+| `table_users` | Bir tabloyu doğrudan okuyan ya da yazan kod |
+
+```cypher
+MATCH (e:Endpoint {repo: $repo, commit_sha: $sha})-[:HANDLED_BY]->(h)
+MATCH (h)-[:CALLS*0..6]->(f)-[:WRITES_TABLE]->(t:Table {name: 'orders'})
+RETURN DISTINCT e.method, e.path
+```
+
+Her sorgunun bir de düz Python (NetworkX) karşılığı vardır. Bellek deposu
+bunu kullanır; testler de iki uygulamanın aynı sonucu verdiğini gerçek bir
+Neo4j üzerinde doğrular.
+
+Train Ticket'ta 58 uç nokta 20 tabloya yazar; `orders` tablosuna yazan 7 uç
+noktanın ikisi `GET` isteğidir. Train Ticket yetkilendirmeyi anotasyonla değil,
+yol tabanlı (`antMatchers`) yapılandırmayla yaptığı için `unauthenticated_writes`
+sorgusu bu 58 uç noktanın hepsini döndürür. Yol tabanlı kurallar henüz
+okunmuyor.
 
 ## Kurulum
 
@@ -173,6 +220,18 @@ pip install -r requirements-dev.txt
 cd frontend
 npm install
 ```
+
+Neo4j isteğe bağlıdır. Kullanmak için Docker gerekir:
+
+```powershell
+copy .env.example .env
+docker compose up -d neo4j
+```
+
+Backend, proje kökündeki `.env` dosyasından `NEO4J_URI`, `NEO4J_USER` ve
+`NEO4J_PASSWORD` değerlerini okur. Neo4j Browser'a <http://localhost:7474>
+adresinden erişilir. `docker compose up -d` komutu backend'i de konteynerde
+başlatır.
 
 ## Çalıştırma
 
@@ -214,11 +273,22 @@ Tarayıcıda <http://localhost:5173> adresini açın. Vite, `/api` isteklerini
 ```
 
 `target_node` boş bırakılırsa tüm graf döner; doluysa yalnızca o düğüm ve ona
-bağımlı olanlar kalır. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
+bağımlı olanlar kalır. `"refresh": true` önbelleği yok sayar ve repoyu
+yeniden ayrıştırır. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
 (bağlandıkları uç noktalarla), veri varlıklarını ve özet sayıları içerir.
 `database` alanı tabloları (kolonlarıyla), yabancı anahtarları ve kodun
 tablolara erişimlerini içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
-`502` repo indirilemedi.
+`502` repo indirilemedi. `snapshot` alanı analiz edilen commit'i, sonucun önbellekten
+gelip gelmediğini ve deponun türünü (`neo4j` / `memory`) verir.
+
+Diğer uç noktalar:
+
+| | |
+|---|---|
+| `GET /api/snapshots?repo_url=...` | Reponun kayıtlı analizleri, en yenisi önce |
+| `GET /api/queries` | Hazır sorgular ve Cypher metinleri |
+| `POST /api/query` | `{"repo_url", "name", "commit_sha"?, "params"?}`: sorguyu çalıştırır (commit verilmezse son analiz) |
+| `GET /api/diff?repo_url=...&old=<sha>&new=<sha>` | İki commit'in grafları arasında eklenen / silinen düğüm ve kenarlar (kısa SHA olur; `new` boşsa son analiz) |
 
 Yalnızca herkese açık `https://github.com/...` adresleri kabul edilir.
 
@@ -229,17 +299,26 @@ pytest --cov          # testler + kapsama
 ruff check backend tests
 ```
 
+Neo4j testleri yalnızca bir test veritabanı verildiğinde çalışır. Her test
+kendi rastgele repo adıyla yazar ve iş bitince yazdığını siler:
+
+```powershell
+$env:NEO4J_TEST_URI = "bolt://localhost:7687"; $env:NEO4J_TEST_PASSWORD = "codemap-dev"; pytest tests/test_store.py
+```
+
 ```powershell
 cd frontend
 npm run lint
 npm run build
 ```
 
-Her push'ta GitHub Actions aynı kontrolleri çalıştırır (`.github/workflows/ci.yml`).
+Her push'ta GitHub Actions aynı kontrolleri, Neo4j testleri dahil, çalıştırır
+(`.github/workflows/ci.yml`).
 
 ## Yol haritası
 
 Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
-tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3).
-Planlanan çalışmalar (Neo4j, ağırlıklı etki grafı, değerlendirme) için
+tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3),
+Neo4j ve commit bazlı geçmiş (Faz 4). Planlanan çalışmalar (ağırlıklı etki grafı,
+metrikler, değerlendirme) için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.
