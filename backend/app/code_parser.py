@@ -27,7 +27,7 @@ from backend.app.database import detect_schema
 from backend.app.database import graph_parts as schema_graph_parts
 from backend.app.laast.builder import ProjectBuilder
 from backend.app.laast.linker import link, short_name
-from backend.app.laast.model import SYMBOL_SEP, LProject
+from backend.app.laast.model import SYMBOL_SEP, LProject, iter_symbols
 
 __all__ = ["SYMBOL_SEP", "CodeParser", "short_name"]
 
@@ -46,6 +46,7 @@ class CodeParser:
         düğümler = {"files", "classes", "functions": [kimlik, ...],
                     "endpoints": [{"id", "method", "path", "framework"}, ...],
                     "roles": {kimlik: "entity"},
+                    "annotations": {kimlik: ["PreAuthorize", "GetMapping", ...]},
                     "tables": [...], "columns": [...],
                     "api": uç nokta / istemci çağrısı özeti,
                     "database": tablo / kolon / erişim özeti}
@@ -57,6 +58,13 @@ class CodeParser:
         endpoint_nodes, api_edges = graph_parts(components)
         parsed_data["endpoints"] = endpoint_nodes
         parsed_data["roles"] = dict.fromkeys(components.entities, "entity")
+        # Sorgular için anotasyon adları (son parça): @PreAuthorize, [Authorize], @login_required
+        parsed_data["annotations"] = {
+            symbol.id: sorted({a.name.rsplit(".", 1)[-1] for a in symbol.annotations})
+            for module in project.modules
+            for _, symbol in iter_symbols(module)
+            if symbol.annotations
+        }
         parsed_data["api"] = components.summary()
 
         schema = detect_schema(project)

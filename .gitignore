@@ -9,6 +9,9 @@ env/
 .coverage
 htmlcov/
 
+# Yerel ayarlar (Neo4j parolası vb.)
+.env
+
 # Node / React
 node_modules/
 dist/

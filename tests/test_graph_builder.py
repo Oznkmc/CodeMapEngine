@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from backend.app import main
 from backend.app.git_fetcher import GitFetcher, InvalidRepoUrlError
 from backend.app.graph.builder import GraphBuilder, NodeNotFoundError
+from tests.helpers import REPO_URL, fake_repo
 
 
 class GraphBuilderTests(unittest.TestCase):
@@ -142,18 +143,15 @@ class AnalyzeEndpointTests(unittest.TestCase):
             f.write("class Model:\n    pass\n\ndef use():\n    Model()\n\ndef other():\n    pass\n")
 
         self.cleaned = []
-        self._clone = main.GitFetcher.clone_repository
-        self._cleanup = main.GitFetcher.cleanup
-        main.GitFetcher.clone_repository = staticmethod(lambda url: self.repo)
-        main.GitFetcher.cleanup = staticmethod(self.cleaned.append)
+        self.fake = fake_repo(self.repo, cleaned=self.cleaned)
+        self.fake.__enter__()
 
     def tearDown(self):
-        main.GitFetcher.clone_repository = self._clone
-        main.GitFetcher.cleanup = self._cleanup
+        self.fake.__exit__(None, None, None)
         shutil.rmtree(self.repo, ignore_errors=True)
 
     def test_focus_prunes_and_reports_focus_nodes(self):
-        result = main.analyze_impact(main.AnalyzeRequest(repo_url="x", target_node="Model"))
+        result = main.analyze_impact(main.AnalyzeRequest(repo_url=REPO_URL, target_node="Model"))
 
         self.assertEqual(result["focus_nodes"], ["m.py::Model"])
         ids = {node for node, _ in result["graph_data"]["node_list"]}
@@ -162,12 +160,11 @@ class AnalyzeEndpointTests(unittest.TestCase):
 
     def test_unknown_focus_returns_404_and_cleans_up(self):
         with self.assertRaises(HTTPException) as ctx:
-            main.analyze_impact(main.AnalyzeRequest(repo_url="x", target_node="YokBoyle"))
+            main.analyze_impact(main.AnalyzeRequest(repo_url=REPO_URL, target_node="YokBoyle"))
         self.assertEqual(ctx.exception.status_code, 404)
         self.assertEqual(self.cleaned, [self.repo])
 
     def test_invalid_url_returns_400(self):
-        main.GitFetcher.clone_repository = self._clone
         with self.assertRaises(HTTPException) as ctx:
             main.analyze_impact(main.AnalyzeRequest(repo_url="file:///etc/passwd"))
         self.assertEqual(ctx.exception.status_code, 400)

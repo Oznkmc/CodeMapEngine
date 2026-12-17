@@ -5,7 +5,7 @@ import stat
 import sys
 import tempfile
 
-from git import Repo
+from git import Git, Repo
 from git.exc import GitCommandError
 
 # Yalnızca herkese açık GitHub HTTPS adresleri: https://github.com/<kullanıcı>/<repo>
@@ -15,6 +15,9 @@ GITHUB_URL_RE = re.compile(
 )
 
 CLONE_TIMEOUT_S = 90
+LS_REMOTE_TIMEOUT_S = 20
+_GIT_ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 class InvalidRepoUrlError(ValueError):
@@ -41,6 +44,38 @@ class GitFetcher:
         return f"https://github.com/{match.group('owner')}/{match.group('repo')}.git"
 
     @staticmethod
+    def repo_key(repo_url: str) -> str:
+        """Depolarda reponun anahtarı: 'github.com/owner/repo' (GitHub büyük/küçük harf ayırmaz)."""
+        url = GitFetcher.normalize_url(repo_url)
+        return url.removeprefix("https://").removesuffix(".git").lower()
+
+    @staticmethod
+    def remote_head(repo_url: str) -> str | None:
+        """Varsayılan dalın son commit'i, repoyu indirmeden (git ls-remote).
+
+        Bulunamazsa None: analiz yine klonlamayla devam eder, yalnızca önbellek
+        kontrolü atlanır.
+        """
+        url = GitFetcher.normalize_url(repo_url)
+        kwargs = {"env": _GIT_ENV}
+        if sys.platform != "win32":
+            kwargs["kill_after_timeout"] = LS_REMOTE_TIMEOUT_S
+        try:
+            output = Git().ls_remote(url, "HEAD", **kwargs)
+        except Exception:
+            return None
+        sha = output.split()[0] if output.split() else ""
+        return sha if _SHA_RE.match(sha) else None
+
+    @staticmethod
+    def commit_of(path: str) -> str | None:
+        """Klonlanan klasörün HEAD commit'i."""
+        try:
+            return Repo(path).head.commit.hexsha
+        except Exception:
+            return None
+
+    @staticmethod
     def clone_repository(repo_url: str) -> str:
         """
         GitHub URL'sini doğrular, işletim sisteminin geçici (temp) dizinine
@@ -63,7 +98,7 @@ class GitFetcher:
                 depth=1,
                 single_branch=True,
                 # Özel repo için kullanıcı adı/şifre sorup sunucuyu kilitlemesin
-                env={"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+                env=_GIT_ENV,
                 **clone_kwargs,
             )
         except GitCommandError as e:

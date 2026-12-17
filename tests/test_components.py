@@ -12,6 +12,7 @@ from backend.app.code_parser import CodeParser
 from backend.app.components import detect_components, paths
 from backend.app.components.rules import RuleError, load_rules, parse_rule
 from backend.app.graph.builder import GraphBuilder
+from tests.helpers import REPO_URL, fake_repo
 
 POLYGLOT = Path(__file__).parent / "fixtures" / "polyglot"
 
@@ -294,13 +295,8 @@ class PolyglotTests(unittest.TestCase):
 
 class AnalyzeApiSummaryTests(unittest.TestCase):
     def test_response_contains_api_summary(self):
-        original = main.GitFetcher.clone_repository, main.GitFetcher.cleanup
-        main.GitFetcher.clone_repository = staticmethod(lambda url: str(POLYGLOT))
-        main.GitFetcher.cleanup = staticmethod(lambda path: None)  # fikstür silinmesin
-        try:
-            result = main.analyze_impact(main.AnalyzeRequest(repo_url="x"))
-        finally:
-            main.GitFetcher.clone_repository, main.GitFetcher.cleanup = original
+        with fake_repo(POLYGLOT):  # fikstür silinmez, ağa çıkılmaz
+            result = main.analyze_impact(main.AnalyzeRequest(repo_url=REPO_URL))
         stats = result["api"]["stats"]
         self.assertEqual(stats["endpoints"], 7)
         self.assertEqual(stats["client_calls"], 8)

@@ -1,0 +1,9 @@
+.git
+.venv
+.claude
+.env
+frontend
+tests
+docs
+**/__pycache__
+**/*.pyc

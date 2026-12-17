@@ -12,6 +12,7 @@ from backend.app.database import access_mode, detect_schema
 from backend.app.database.naming import lower_camel, snake_case, table_key, unquote
 from backend.app.database.sql import looks_like_sql, parse_script, string_content, table_usage
 from backend.app.graph.builder import GraphBuilder
+from tests.helpers import REPO_URL, fake_repo
 
 FULLSTACK = Path(__file__).parent / "fixtures" / "fullstack"
 ORDERS = "order-service/src/shop/orders"
@@ -350,13 +351,8 @@ class GraphImpactTests(unittest.TestCase):
 
 class AnalyzeDatabaseSummaryTests(unittest.TestCase):
     def test_response_contains_database_summary(self):
-        original = main.GitFetcher.clone_repository, main.GitFetcher.cleanup
-        main.GitFetcher.clone_repository = staticmethod(lambda url: str(FULLSTACK))
-        main.GitFetcher.cleanup = staticmethod(lambda path: None)  # fikstür silinmesin
-        try:
-            result = main.analyze_impact(main.AnalyzeRequest(repo_url="x"))
-        finally:
-            main.GitFetcher.clone_repository, main.GitFetcher.cleanup = original
+        with fake_repo(FULLSTACK):  # fikstür silinmez, ağa çıkılmaz
+            result = main.analyze_impact(main.AnalyzeRequest(repo_url=REPO_URL))
         database = result["database"]
         self.assertEqual(database["stats"]["tables"], 11)
         orders = next(t for t in database["tables"] if t["id"] == "db:order-service/orders")

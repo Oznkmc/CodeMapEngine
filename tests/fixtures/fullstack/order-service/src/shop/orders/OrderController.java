@@ -10,6 +10,7 @@ public class OrderController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public Order create(@RequestBody Order order) {
         return orderService.placeOrder(order);
     }

@@ -1,6 +1,7 @@
 namespace Billing;
 
 [ApiController]
+[Authorize]
 [Route("api/invoices")]
 public class InvoicesController : ControllerBase
 {
