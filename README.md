@@ -277,9 +277,17 @@ detay panelinde görünür.
 
 God Class: WMC ≥ 47, ATFD > 5 ve TCC < 1/3 koşullarının üçü birden.
 
-Train Ticket (703 dosya, 0,14 sn): 7 döngü (63 dosya), 3 God Class
-(`TraceTranslator`, `TFilter`, `RebookServiceImpl`), karmaşıklığı 10'u geçen
-82 fonksiyon, ortalama karmaşıklık 2,17, bağımlılık derinliği 19.
+Dosya grafı ayrıca Louvain topluluk tespitiyle (`networkx`, yönsüz ve
+ağırlıklı, sabit tohum) **modül kümelerine** ayrılır; her kümenin boyutu, iç /
+dış bağlantı sayısı ve iç bağlılık oranı verilir. **Riskli dosyalar**
+`Ca × dosyadaki toplam karmaşıklık` skoruna göre sıralanır: çok kullanılan ve
+karmaşık dosyalar önce gelir.
+
+Train Ticket (703 dosya): 10 döngü (37 dosya), 3 God Class, karmaşıklığı 10'u
+geçen 82 fonksiyon, ortalama karmaşıklık 2,17, bağımlılık derinliği 18;
+23 modül kümesi, modülerlik Q = 0,69 (kümeler büyük ölçüde servislerle
+örtüşüyor). Riskli dosyaların başında arayüzdeki `vue.js` ve ortak
+`Item.java` (Ca 141) var.
 
 ### Mimari kurallar ve sapma
 
@@ -309,6 +317,30 @@ paylaştığı için üretim kodu, test sahtelerinin (`FakeRequest.getHeader`)
 metotlarına bağlanabiliyordu. Artık test dosyalarındaki semboller yalnızca
 test dosyalarından çağrılabilir. Train Ticket'taki 47 dosyalık sahte döngü bu
 yüzdendi.
+
+İkinci düzeltme: `data.get()`, `list.add()`, `str.split()` gibi yaygın metot
+adları, nesnenin türü bilinmiyorsa artık projedeki aynı adlı bir metoda
+bağlanmıyor (sınıf adıyla yapılan `Settings.get()` çağrıları bağlanmaya devam
+ediyor). Bu sahte bağlar risk sıralamasını ve döngüleri bozuyordu.
+
+### Arayüz ve uzun işler
+
+- **Arka planda analiz:** analiz ve değişiklik etkisi iş olarak çalışır.
+  Arayüz aşamayı ("Kod ayrıştırılıyor · 423 / 704 dosya") gösterir ve işi
+  iptal edebilir. Varsayılan süre sınırları 600 sn (analiz) ve 900 sn (etki);
+  en fazla `CODEMAP_MAX_FILES` (varsayılan 10.000) kaynak dosya analiz edilir.
+- **Gruplama:** dosyalar klasöre ya da Louvain modüllerine göre kutulara
+  toplanır; kutuya tıklayınca açılır. 150'den fazla dosyalı repolar klasörlere
+  göre gruplu ve kapalı açılır (Train Ticket'ta 703 dosya yerine 74 kutu).
+- **Yalnızca etki yolu:** seçimden ya da değişiklik raporundan etkilenmeyen
+  her şey gizlenir.
+- **Değişiklik etkisi paneli:** iki commit ya da PR numarası girilir; rapor
+  etkilenenler, değişen semboller, testler ve dosya dosya yan yana diff
+  sekmeleriyle açılır, harita risk renklerine boyanır.
+- **Geçmiş ve sorgular:** reponun analiz edilmiş commit'leri ve hazır Neo4j
+  sorguları kenar çubuğundan çalıştırılabilir.
+- **Rapor:** analiz ve etki sonuçları tek sayfalık HTML (tarayıcıdan PDF
+  olarak yazdırılabilir) ya da JSON olarak indirilir.
 
 ## Kurulum
 
@@ -388,6 +420,19 @@ alanı metrik özetini, `architecture` alanı (kural dosyası varsa) ihlalleri,
 `impact_model` alanı arayüzün kullandığı ağırlıkları ve eşikleri verir.
 Format değiştiğinde önceki sürümle kaydedilmiş snapshot'lar yeniden analiz edilir.
 
+Uzun süren işler için aynı istekler iş olarak da gönderilebilir:
+
+| | |
+|---|---|
+| `POST /api/jobs/analyze` | `/api/analyze` gövdesi; `202` ve iş bilgisi döner. Aynı repo için çalışan bir iş varsa o döner |
+| `POST /api/jobs/impact` | `/api/impact` gövdesi (`base` ya da `pr` zorunlu) |
+| `GET /api/jobs/{id}` | Durum (`queued` / `running` / `done` / `failed` / `cancelled`), aşama, ilerleme, hata ve bittiğinde sonuç |
+| `DELETE /api/jobs/{id}` | İşi iptal eder (bir sonraki aşama ya da dosyada durur) |
+| `GET /api/jobs/{id}/report?format=html\|json` | Biten işin raporu |
+
+Hata kodları: `413` dosya sınırı aşıldı, `499` iptal edildi, `504` süre
+sınırı aşıldı. Biten işler 30 dakika saklanır.
+
 Diğer uç noktalar:
 
 | | |
@@ -431,5 +476,6 @@ Her push'ta GitHub Actions aynı kontrolleri, Neo4j testleri dahil, çalıştır
 Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
 tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3),
 Neo4j ve commit bazlı geçmiş (Faz 4), ağırlıklı etki grafı, metrikler ve mimari
-sapma (Faz 5). Planlanan çalışmalar (arayüz olgunluğu, değerlendirme) için
+sapma (Faz 5), arka plan işleri, gruplu görünüm ve raporlar (Faz 6).
+Planlanan çalışmalar (değerlendirme, tez yazımı) için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.

@@ -20,11 +20,11 @@
 | 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ✅ Var (`backend/app/metrics/`): Ca/Ce/I, paket A/D, çevrimsel karmaşıklık, WMC/ATFD/TCC ile God Class. | 5 |
 | 10 | Graf metrikleri (genişlik, derinlik, aracılık, kararlılık) | Hu vd. (PyPI) | ✅ Var: fan-in/out, aracılık, derinlik/genişlik, döngüler (SCC). | 5 |
 | 11 | Mimari sapma (architectural drift) tespiti | Nord vd. | ✅ Var: `architecture.yml` katman kuralları, ihlaller ve iki commit arasındaki fark. | 5 |
-| 12 | Akıllı budama / bilişsel yük yönetimi | CodEx, ReSSA | 🟡 Odak düğüme göre budama var; hiyerarşik daraltma ve kümeleme yok. | 6 |
+| 12 | Akıllı budama / bilişsel yük yönetimi | CodEx, ReSSA | ✅ Var: odak düğüme göre budama, klasör / Louvain modülü grupları, "yalnızca etki yolu" modu, kenar türü filtreleri. | 6 |
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
 | 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
 
-**Özet (güncel, Faz 5 sonrası):** Tezin özgün katkısı olacak üç şey de uygulandı: **LAAST**, **diller arası API ve veritabanı bağları** ve **ağırlıklı etki analizi**. Bir commit ya da PR verildiğinde değişen semboller bulunuyor, etki ön yüzden tabloya kadar skorlanıyor, kırılan API istemcileri ve çalıştırılması gereken testler listeleniyor. Metrikler ve mimari kurallar her analizde hesaplanıyor. Sırada arayüz olgunluğu (Faz 6) ve en kritik adım olan **ölçüm** (Faz 7) var.
+**Özet (güncel, Faz 6 sonrası):** Tezin özgün katkısı olacak üç şey de uygulandı: **LAAST**, **diller arası API ve veritabanı bağları** ve **ağırlıklı etki analizi**. Bir commit ya da PR verildiğinde değişen semboller bulunuyor, etki ön yüzden tabloya kadar skorlanıyor, kırılan API istemcileri ve çalıştırılması gereken testler listeleniyor. Metrikler ve mimari kurallar her analizde hesaplanıyor. Analizler arka planda iş olarak ilerleme göstererek çalışıyor; arayüz büyük repoları gruplu gösteriyor ve sonuçlar HTML/JSON rapor olarak indirilebiliyor. Sırada en kritik adım olan **ölçüm** (Faz 7) var.
 
 *İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
@@ -197,7 +197,7 @@ Slayt 7'deki "araç parçalanmışlığını giderme" iddiası.
 > - Kimlik doğrulama yalnızca anotasyonlardan okunuyor. Train Ticket gibi yol tabanlı güvenlik (`antMatchers`) kullanan projelerde sorgu tüm yazan uç noktaları döndürüyor.
 > - Snapshot'lar her commit için tam kopya; graflar arasında ortak düğüm paylaşılmıyor. Bu, birkaç düzine commit için sorun değil.
 > - Önbellek varsayılan dalın son commit'ine bakıyor; eski bir commit'i analiz etmek henüz mümkün değil.
-> - Arayüzde snapshot listesi ve sorgu paneli yok; şimdilik API üzerinden (Faz 6).
+> - ~~Arayüzde snapshot listesi ve sorgu paneli yok.~~ Faz 6'da eklendi.
 
 ### Faz 5 — CIG, metrikler ve mimari sapma (23 Mar – 19 Nis, 4 hafta)
 
@@ -266,6 +266,27 @@ Projenin "analiz" tarafı; tezin sonuç bölümünü besleyen kısım.
 6. `App.jsx` 650 satır — bileşenlere bölün (`GraphView`, `SidePanel`, `ImpactReport`, `api.js`).
 
 **Çıktı:** Jüriye canlı gösterilebilecek demo.
+
+> ✅ **Tamamlandı (18 Ara 2026).**
+> - **İş kuyruğu** (`backend/app/jobs.py`, `progress.py`): `BackgroundTasks` yerine 2 iş parçacıklı havuz; ilerleme, iptal ve süre sınırı için analiz kodu `progress.report(aşama, i, n)` çağırıyor. Aynı istek için çalışan iş yeniden kullanılıyor. `POST /api/jobs/analyze`, `POST /api/jobs/impact`, `GET`/`DELETE /api/jobs/{id}`, `GET /api/jobs/{id}/report`.
+> - **Sınırlar:** en fazla 10.000 kaynak dosya (`CODEMAP_MAX_FILES`, aşılırsa 413), analiz 600 sn, etki 900 sn (aşılırsa 504).
+> - **Modül kümeleri** (`metrics.modules`): yönsüz, ağırlıklı dosya grafında Louvain; küme adı, boyutu, iç/dış bağlantıları ve bağlılık oranı. Train Ticket'ta 23 küme, Q = 0,69; kümeler büyük ölçüde mikroservislerle örtüşüyor.
+> - **Riskli dosyalar:** `Ca × toplam CC`; en riskli 10 dosya kenar çubuğunda ve raporda.
+> - **Rapor dışa aktarma** (`backend/app/report.py`): tek sayfa, bağımsız HTML (yazdırma stiliyle PDF'e dönüşüyor) ve JSON; analiz ve etki için ayrı.
+> - **Arayüz:**
+>   - İlerleme kartı aşama, dosya sayısı ve iptal düğmesiyle.
+>   - Klasör / modül grupları iç içe ELK yerleşimiyle; 150'den büyük repolar gruplu ve kapalı açılıyor (Train Ticket: 703 dosya → 74 kutu).
+>   - "Yalnızca etki yolu" modu.
+>   - Değişiklik etkisi paneli: commit / PR girişi, raporda etkilenenler, değişenler, testler ve yan yana diff sekmeleri, haritada risk ısı haritası.
+>   - Snapshot listesi ve hazır sorgular paneli (Faz 4'ün eksik kalan arayüz kısmı).
+>   - `App.jsx` zaten Faz 1'de bölünmüştü; yeni parçalar `ImpactReport.jsx` ve `AnalysisPanels.jsx`.
+> - **Yan düzeltme (bağlayıcı):** `get`, `add`, `split` gibi yaygın metot adları, alıcının türü bilinmiyorsa projedeki aynı adlı metoda bağlanmıyor. Riskli dosya sıralamasında `dict.get()` çağrılarının `JobManager.get`'e bağlandığı görülünce fark edildi. Train Ticket'ta döngüler 7 (63 dosya) → 10 (37 dosya), derinlik 19 → 18 oldu; `313886e` etki sonuçları değişmedi.
+>
+> **Bilinen sınırlar:**
+> - İş durumu bellekte; sunucu yeniden başlayınca kaybolur (sonuçlar snapshot olarak saklandığı için analiz tekrarı önbellekten gelir). Birden çok sunucu süreci için Redis/RQ gibi bir kuyruk gerekir.
+> - İptal işbirlikçi: dosya ya da aşama arasında duruyor; tek bir uzun `git clone` sürerken anında durmaz.
+> - Etki raporu haritada son analiz edilen commit'in grafı üzerinde gösteriliyor; eski commit'te silinen semboller yalnızca listede görünür.
+> - Modül adları klasör yollarından türetiliyor; anlamlı adlandırma yok.
 
 ### Faz 7 — Değerlendirme (4 – 24 May, 3 hafta) ⚠️ en kritik faz
 
