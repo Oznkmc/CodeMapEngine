@@ -160,7 +160,7 @@ etkiler.
 
 Etki tablo düzeyindedir: bir fonksiyon `orders` tablosunu kullanıyorsa,
 tablonun herhangi bir kolonunun değişmesinden etkilenmiş sayılır. Bu bilinçli
-bir üst kestirimdir; kolon düzeyinde inceltme Faz 5'in konusudur.
+bir üst kestirimdir; kolon düzeyinde inceltme ileri çalışmadır.
 
 ### Neo4j ve sorgulanabilir geçmiş
 
@@ -205,6 +205,110 @@ noktanın ikisi `GET` isteğidir. Train Ticket yetkilendirmeyi anotasyonla deği
 yol tabanlı (`antMatchers`) yapılandırmayla yaptığı için `unauthenticated_writes`
 sorgusu bu 58 uç noktanın hepsini döndürür. Yol tabanlı kurallar henüz
 okunmuyor.
+
+### Değişiklik etkisi (Change Impact Graph)
+
+`POST /api/impact` iki commit'i ya da bir pull request'i karşılaştırır:
+
+1. Repo bir kez, dosya içerikleri olmadan (`--filter=blob:none`) klonlanır.
+   Her commit ayrı bir `git worktree`'ye açılır ve analiz edilir. Analiz
+   edilmiş commit'ler depodan okunur.
+2. `git diff -U0` çıktısındaki her değişiklik bloğu (hunk), satır aralığıyla
+   LAAST sembollerine eşlenir. Blok bir metodu kapsıyorsa metot değişmiş
+   sayılır; yalnızca metotların arasındaki satırlar değiştiyse sınıf.
+   Semboller eklendi, değişti ya da silindi diye ayrılır.
+3. Değişen her sembolden bağımlılık kenarları tersine yürünür. Bir yapının
+   skoru, ona ulaşan en güçlü yolun skorudur:
+
+   ```
+   skor(yol) = Π ağırlık(kenar türü) × λ^uzunluk        λ = 0,85
+   skor(düğüm) = 1 − Π (1 − skor_i)                     birden çok değişiklik için
+   ```
+
+   | Kenar | Ağırlık |
+   |---|---|
+   | `calls_api`, `handled_by`, `contains` (yalnızca kolon → tablo) | 1,0 |
+   | `writes_table`, `reads_table`, `inherits` | 0,9 |
+   | `calls`, `renders_component`, `maps_to` | 0,8 |
+   | `foreign_key` | 0,6 |
+   | `uses` | 0,5 |
+   | `imports_file` | 0,3 |
+
+   Risk sınıfı: skor ≥ 0,5 yüksek, ≥ 0,25 orta, gerisi düşük. 0,05'in altı
+   yayılmaz. Bir kurucunun değişmesi, sınıfı `new` ile örnekleyen yerlere de
+   yayılır.
+4. **API sözleşmesi:** İstemcisi olan bir uç nokta kaldırıldıysa ya da yolu
+   değiştiyse, veya işleyicisinin imzası değiştiyse, ona `calls_api` ile bağlı
+   istemciler `breaking` olarak işaretlenir ve yüksek riskli sayılır.
+   Parametre adının değişmesi (`{id}` → `<uid>`) kırılma sayılmaz.
+5. Test dosyalarındaki etkilenen fonksiyonlar `tests` listesinde ayrıca
+   verilir; risk sayılarına katılmaz. Bunlar, değişiklikten sonra
+   çalıştırılması gereken testlerdir.
+
+Yanıtta etkilenen her yapı için skor, risk, uzaklık, açıklama zinciri
+(`chain`: etkilenen yapıdan değişen sembole kadar), etkilenen uç noktalar,
+değişen kodun dokunduğu tablolar (`touched_tables`) ve mimari kurallar varsa
+iki commit arasındaki ihlal farkı (`architecture_drift`) bulunur.
+
+Arayüzde haritada bir yapı seçildiğinde aynı model kullanılır: etkilenenler
+skorlarıyla, riske ya da uzaklığa göre listelenir; haritada risk sınıfına göre
+kırmızı, turuncu ya da sarı görünür.
+
+Train Ticket'ta (her commit ilk kez yaklaşık 30 sn, sonra 3,7 sn):
+
+| Commit | Değişen sembol | Etkilenen (yüksek / orta / düşük) | Uç nokta | Test |
+|---|---|---|---|---|
+| `313886e` (#243, sipariş hatası düzeltmesi) | 17 | 67 (25 / 25 / 17) | 17 | 47 |
+| `2ab3207` (#171, toplu yemek siparişi) | 9 | 11 (3 / 4 / 4) | 4 | 7 |
+| `32686be` (`Order` kurucusu) | 6 | 4 (4 / 0 / 0) | 0 | 45 |
+
+### Metrikler
+
+Her analizde hesaplanır; düğüm metrikleri grafın düğümlerine yazılır ve
+detay panelinde görünür.
+
+| Düzey | Metrik |
+|---|---|
+| Fonksiyon | Çevrimsel karmaşıklık (dal düğümleri ve `&&` / `||` / `??` / `and` / `or` sayılır; `default` sayılmaz), satır sayısı, fan-in / fan-out, imza |
+| Sınıf | WMC (metot karmaşıklıkları toplamı), ATFD (başka sınıfların `get`/`set`/`is`/`has` erişimcilerinin çağrılması), TCC (ortak alan kullanan metot çiftlerinin oranı) |
+| Dosya | Ca, Ce, kararsızlık `I = Ce / (Ca + Ce)`, aracılık (betweenness) |
+| Paket (klasör) | Ca, Ce, I, soyutluk A, ana diziye uzaklık `D = |A + I − 1|` |
+| Graf | Bağımlılık derinliği ve genişliği (döngüler tek düğüme indirgenerek), yoğunluk, döngüsel bağımlılıklar (güçlü bağlı bileşenler) |
+
+God Class: WMC ≥ 47, ATFD > 5 ve TCC < 1/3 koşullarının üçü birden.
+
+Train Ticket (703 dosya, 0,14 sn): 7 döngü (63 dosya), 3 God Class
+(`TraceTranslator`, `TFilter`, `RebookServiceImpl`), karmaşıklığı 10'u geçen
+82 fonksiyon, ortalama karmaşıklık 2,17, bağımlılık derinliği 19.
+
+### Mimari kurallar ve sapma
+
+Repo kökünde `architecture.yml` (ya da `.codemap/architecture.yml`) varsa
+analizde okunur:
+
+```yaml
+layers:                       # ilk eşleşen katman geçerlidir
+  domain: "src/domain/**"
+  api: ["src/api/**", "src/web"]   # yalnızca klasör adı, içindekilerin hepsi
+  infra: "**/infra/*.py"
+forbidden:                    # bu bağımlılıklar yasak
+  - from: domain
+    to: [api, infra]
+allowed:                      # verilirse katman yalnızca bunlara bağımlı olabilir
+  api: [domain]
+```
+
+İhlaller dosya düzeyinde raporlanır: hangi dosya hangi dosyaya, hangi kural
+yüzünden, kaç bağlantıyla ve örnek kenarlarıyla. İki commit karşılaştırılınca
+(`compare` ya da `/api/impact`) yeni eklenen ve giderilen ihlaller "drift"
+olarak verilir. Kural dosyası olmayan repolar için kurallar istekle de
+gönderilebilir.
+
+Bağlayıcıda bir düzeltme: Java'da `src/main` ile `src/test` aynı paketi
+paylaştığı için üretim kodu, test sahtelerinin (`FakeRequest.getHeader`)
+metotlarına bağlanabiliyordu. Artık test dosyalarındaki semboller yalnızca
+test dosyalarından çağrılabilir. Train Ticket'taki 47 dosyalık sahte döngü bu
+yüzdendi.
 
 ## Kurulum
 
@@ -279,7 +383,10 @@ yeniden ayrıştırır. Yanıttaki `api` alanı uç noktaları, istemci çağrı
 `database` alanı tabloları (kolonlarıyla), yabancı anahtarları ve kodun
 tablolara erişimlerini içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
 `502` repo indirilemedi. `snapshot` alanı analiz edilen commit'i, sonucun önbellekten
-gelip gelmediğini ve deponun türünü (`neo4j` / `memory`) verir.
+gelip gelmediğini ve deponun türünü (`neo4j` / `memory`) verir. `metrics`
+alanı metrik özetini, `architecture` alanı (kural dosyası varsa) ihlalleri,
+`impact_model` alanı arayüzün kullandığı ağırlıkları ve eşikleri verir.
+Format değiştiğinde önceki sürümle kaydedilmiş snapshot'lar yeniden analiz edilir.
 
 Diğer uç noktalar:
 
@@ -289,6 +396,10 @@ Diğer uç noktalar:
 | `GET /api/queries` | Hazır sorgular ve Cypher metinleri |
 | `POST /api/query` | `{"repo_url", "name", "commit_sha"?, "params"?}`: sorguyu çalıştırır (commit verilmezse son analiz) |
 | `GET /api/diff?repo_url=...&old=<sha>&new=<sha>` | İki commit'in grafları arasında eklenen / silinen düğüm ve kenarlar (kısa SHA olur; `new` boşsa son analiz) |
+| `POST /api/impact` | `{"repo_url", "base"?, "head"?, "pr"?, "limit"?}`: iki commit (dal, etiket, `HEAD~3` da olur) ya da PR numarası için değişiklik etkisi raporu. `head` boşsa varsayılan dal; `pr` verilirse PR'ın dal ayrım noktasıyla karşılaştırılır |
+| `GET /api/metrics?repo_url=...&commit_sha=...` | Özet, paketler, döngüler, God Class'lar ve sıcak noktalar; `include_nodes=true` ile düğüm başına metrikler |
+| `GET /api/violations?repo_url=...&commit_sha=...` | Repodaki `architecture.yml`'e göre ihlaller |
+| `POST /api/violations` | `{"repo_url", "commit_sha"?, "rules"?, "compare"?}`: istekle verilen kurallar ve/veya başka bir commit'le karşılaştırma (drift) |
 
 Yalnızca herkese açık `https://github.com/...` adresleri kabul edilir.
 
@@ -319,6 +430,6 @@ Her push'ta GitHub Actions aynı kontrolleri, Neo4j testleri dahil, çalıştır
 
 Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
 tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3),
-Neo4j ve commit bazlı geçmiş (Faz 4). Planlanan çalışmalar (ağırlıklı etki grafı,
-metrikler, değerlendirme) için
+Neo4j ve commit bazlı geçmiş (Faz 4), ağırlıklı etki grafı, metrikler ve mimari
+sapma (Faz 5). Planlanan çalışmalar (arayüz olgunluğu, değerlendirme) için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.

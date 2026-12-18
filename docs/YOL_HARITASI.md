@@ -11,20 +11,20 @@
 |---|---|---|---|---|
 | 1 | Hataya toleranslı ayrıştırma (Tree-sitter) | MLCPD, stsearch | ✅ Var. Python, JS, TS/TSX, C#, Java ayrıştırılıyor; bozuk dosya analizi durdurmuyor. | — |
 | 2 | Dosya / sınıf / fonksiyon grafı, çağrı-import-kalıtım kenarları | Sadyrin vd. (ASG) | ✅ Var (`code_parser.py`, `graph/builder.py`). | — |
-| 3 | Blast-radius (etki yarıçapı) ve budama | CIG fikri | 🟡 Basit hâli var: `nx.ancestors` ile ulaşılabilirlik. Ağırlık, skor, risk sınıfı yok. | 5 |
+| 3 | Blast-radius (etki yarıçapı) ve budama | CIG fikri | ✅ Var (`backend/app/impact/`): `git diff` → değişen semboller, ağırlıklı ve sönümlenen skor, risk sınıfı, API sözleşme kırılması. | 5 |
 | 4 | **LAAST** — dilden bağımsız ara temsil | Curtis 2022, Schiewe vd., LARA | ✅ Var (`backend/app/laast/`), 4 dil adaptörü. | 1 |
 | 5 | Yüksek seviyeli bileşen tespiti (uç nokta, veri varlığı) | ReSSA, Schiewe | ✅ Var (`backend/app/components/`), YAML kurallarıyla 6 sunucu, 8 istemci çerçevesi. | 2 |
 | 6 | Diller arası bağ (TS ön yüz → Python/Java servis) | LAAST, slayt 4 | ✅ Var: `calls_api` kenarı; Train Ticket'ta 211 servisler arası çağrının 203'ü bağlandı. | 2 |
 | 7 | ORM ve SQL'den **veritabanı şeması çıkarımı** | slayt 7 | ✅ Var (`backend/app/database/`): 5 ORM, `.sql` dosyaları, koddaki SQL; tablo okuma/yazma kenarları. | 3 |
 | 8 | ASG'nin **Neo4j**'e yazılması, Cypher sorguları | Sadyrin vd. | ✅ Var (`backend/app/graph/store.py`, `neo4j_store.py`): commit başına snapshot, önbellek, hazır Cypher sorguları, snapshot farkı. | 4 |
-| 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ❌ Yok. | 5 |
-| 10 | Graf metrikleri (genişlik, derinlik, aracılık, kararlılık) | Hu vd. (PyPI) | ❌ Yok. | 5 |
-| 11 | Mimari sapma (architectural drift) tespiti | Nord vd. | ❌ Yok. Hedef mimarinin tanımlanabileceği bir yer yok. | 5 |
+| 9 | Mimari metrikler (kuplaj, iç içelik, karmaşıklık) | Coulin vd., Nord vd. | ✅ Var (`backend/app/metrics/`): Ca/Ce/I, paket A/D, çevrimsel karmaşıklık, WMC/ATFD/TCC ile God Class. | 5 |
+| 10 | Graf metrikleri (genişlik, derinlik, aracılık, kararlılık) | Hu vd. (PyPI) | ✅ Var: fan-in/out, aracılık, derinlik/genişlik, döngüler (SCC). | 5 |
+| 11 | Mimari sapma (architectural drift) tespiti | Nord vd. | ✅ Var: `architecture.yml` katman kuralları, ihlaller ve iki commit arasındaki fark. | 5 |
 | 12 | Akıllı budama / bilişsel yük yönetimi | CodEx, ReSSA | 🟡 Odak düğüme göre budama var; hiyerarşik daraltma ve kümeleme yok. | 6 |
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
 | 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
 
-**Özet (güncel, Faz 4 sonrası):** Tezin özgün katkısı olacak üç şeyden **LAAST** ile **diller arası API ve veritabanı bağları** tamamlandı. Ön yüzden tablo kolonuna kadar tek grafta yol bulunabiliyor. Graf artık **Neo4j**'de commit başına saklanıyor ve Cypher ile sorgulanabiliyor. Sırada **ölçülmüş, ağırlıklı etki analizi** (Faz 5, 7) var.
+**Özet (güncel, Faz 5 sonrası):** Tezin özgün katkısı olacak üç şey de uygulandı: **LAAST**, **diller arası API ve veritabanı bağları** ve **ağırlıklı etki analizi**. Bir commit ya da PR verildiğinde değişen semboller bulunuyor, etki ön yüzden tabloya kadar skorlanıyor, kırılan API istemcileri ve çalıştırılması gereken testler listeleniyor. Metrikler ve mimari kurallar her analizde hesaplanıyor. Sırada arayüz olgunluğu (Faz 6) ve en kritik adım olan **ölçüm** (Faz 7) var.
 
 *İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
@@ -227,6 +227,31 @@ Projenin "analiz" tarafı; tezin sonuç bölümünü besleyen kısım.
 5. **Döngüsel bağımlılıkları** (`nx.simple_cycles` / güçlü bağlı bileşenler) raporla.
 
 **Çıktı:** `POST /api/impact` (diff → etki raporu), `GET /api/metrics`, `GET /api/violations`.
+
+> ✅ **Tamamlandı (18 Ara 2026).**
+> - **Değişiklik girdisi** (`backend/app/impact/changes.py`, `git_fetcher.HistoryRepo`):
+>   - Repo içeriksiz (`--filter=blob:none`) klonlanır; her commit bir `git worktree`'ye açılıp analiz edilir ve snapshot olarak saklanır.
+>   - İki commit, dal, etiket, `HEAD~n` ya da PR numarası (PR'ın dal ayrım noktasıyla) verilebilir.
+>   - `git diff -U0` blokları satır aralığıyla sembollere eşlenir: en içteki sembol; aynı blokta bir alt sembol değiştiyse kapsayan sınıf sayılmaz. Eklendi / değişti / silindi ayrımı; silinen semboller eski commit'in grafında yayılır.
+> - **CIG** (`backend/app/impact/cig.py`): kenar türü ağırlıkları, λ = 0,85 sönümlenme, düğüm başına en güçlü yol (en-iyi-önce arama), birden çok değişiklik için `1 − Π(1 − s)`. Risk eşikleri 0,5 / 0,25. Her etkilenen yapı için açıklama zinciri. Kurucu değişikliği, sınıfın örneklendiği yerlere yayılır.
+>   - Sunumdaki `Σ ağırlık × λ^mesafe` toplamı yerine en güçlü yolun çarpımı kullanıldı: toplam, çok yollu düğümlerde 1'i aşıyor ve skor olasılık gibi okunamıyordu.
+> - **Sözleşme kırılması:** istemcisi olan uç nokta kaldırıldıysa ya da yolu değiştiyse veya işleyicinin imzası (parametre türleri dahil) değiştiyse istemciler `breaking` ve yüksek risk.
+> - **Testler:** etkilenen test fonksiyonları ayrı listelenir ("çalıştırılması gereken testler").
+> - **Metrikler** (`backend/app/metrics/`): çevrimsel karmaşıklık (4 dilde dal düğümleri + mantıksal operatörler), LOC, fan-in/out, Ca/Ce/I, aracılık, paket A/I/D, derinlik/genişlik, SCC döngüleri, WMC/ATFD/TCC ile God Class. Soyutluk için LAAST'a `abstract` (arayüz, `abstract` sınıf, Python `ABC`/`Protocol`) eklendi.
+> - **Mimari sapma** (`backend/app/metrics/architecture.py`): `architecture.yml` (katman globları, `forbidden`, `allowed`), dosya düzeyinde ihlaller ve iki commit arasındaki drift.
+> - **API:** `POST /api/impact`, `GET /api/metrics`, `GET`/`POST /api/violations`; analiz yanıtına `metrics`, `architecture`, `impact_model`.
+> - **Arayüz:** seçime göre ağırlıklı skor ve risk (sunucuyla aynı model); riske / uzaklığa göre liste; haritada risk renkleri; düğüm metrikleri paneli; kenar çubuğunda "Mimari ve metrikler" (döngüler, God Class'lar, karmaşık fonksiyonlar, ana diziden uzak paketler, kural ihlalleri).
+> - **Yan düzeltme (bağlayıcı):** test dosyalarındaki semboller artık yalnızca test dosyalarından çağrılabilir. Train Ticket'ta üretim kodu Java'nın aynı paket görünürlüğü yüzünden test sahtelerine bağlanıyor, 47 dosyalık sahte bir döngü oluşuyordu.
+> - **Train Ticket sonuçları:**
+>   - Metrikler 0,14 sn: 7 döngü (63 dosya; en büyüğü `old-docs` altındaki 42 dosyalık eski kütüphane, ardından servisler arası 9 dosyalık bir REST döngüsü), 3 God Class (`TraceTranslator` WMC 210, `TFilter`, `RebookServiceImpl`), CC > 10 olan 82 fonksiyon, derinlik 19.
+>   - `313886e` (#243): 17 değişen sembol → 67 etkilenen yapı (25 yüksek), 17 uç nokta, 47 test. `2ab3207` (#171): 9 sembol → 11 yapı, 4 uç nokta, 7 test.
+>   - Bir commit çifti ilk kez ~30 sn (iki tam analiz), önbellekten 3,7 sn.
+>
+> **Bilinen sınırlar:**
+> - Alan erişimi yalnızca alan üzerinden yapılan çağrılardan çıkarılıyor (`repo.save()`); düz okuma/yazma (`this.count++`) görülmüyor. TCC bu yüzden olduğundan düşük, ATFD ise yalnızca erişimci çağrılarına dayalı bir yaklaşım.
+> - Paket = klasör kabul ediliyor; Ca/Ce dosya düzeyinde. Tablo etkisi hâlâ tablo düzeyinde.
+> - Ağırlıklar ve λ elle seçildi; Faz 7'de gerçek değişikliklerle ayarlanacak.
+> - Diff analizi iki commit'i baştan ayrıştırıyor; artımlı ayrıştırma yok.
 
 ### Faz 6 — Arka uç olgunluğu ve arayüz (20 Nis – 3 May, 2 hafta)
 
