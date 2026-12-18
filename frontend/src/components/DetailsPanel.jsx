@@ -209,7 +209,7 @@ function Metrics({ node, thresholds }) {
   );
 }
 
-export default function DetailsPanel({ model, selectedId, impact, onSelect, onClose }) {
+export default function DetailsPanel({ model, selectedId, impact, onSelect, onClose, onBack }) {
   const node = model.nodes.get(selectedId);
   if (!node) return null;
   const kind = KINDS[node.kind] || KINDS.unknown;
@@ -237,6 +237,9 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
 
   return (
     <aside className="cm-details" aria-label="Seçili yapı">
+      {onBack && (
+        <button type="button" className="cm-back" onClick={onBack}>← Değişiklik etkisi raporuna dön</button>
+      )}
       <header className="cm-details-head">
         <span className="cm-kind-badge cm-kind-lg" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
         <div className="cm-details-title">

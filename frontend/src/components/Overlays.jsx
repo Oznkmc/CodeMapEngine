@@ -1,11 +1,31 @@
 import { useEffect, useState } from 'react';
 import { EXAMPLE_REPOS } from '../theme.js';
 
-const STEPS = [
-  ['Repo indiriliyor', 'GitHub’dan yalnızca son commit klonlanır'],
-  ['Kod ayrıştırılıyor', 'Her dosya Tree-sitter ile LAAST’a çevrilir'],
-  ['Graf kuruluyor', 'Çağrı, kalıtım, import ve tür ilişkileri bağlanır']
+// İşin aşamaları (sunucudaki jobs.STAGES) -> ekrandaki adımlar
+const ANALYZE_STEPS = [
+  { title: 'Repo indiriliyor', sub: 'GitHub’dan yalnızca son commit klonlanır', stages: ['queued', 'remote', 'clone', 'cache'] },
+  { title: 'Kod ayrıştırılıyor', sub: 'Her dosya Tree-sitter ile LAAST’a çevrilir', stages: ['scan', 'parse'] },
+  { title: 'Graf kuruluyor', sub: 'Çağrılar, uç noktalar ve tablolar bağlanır', stages: ['link', 'components', 'graph', 'save'] },
+  { title: 'Metrikler hesaplanıyor', sub: 'Karmaşıklık, kuplaj, döngüler, modül kümeleri', stages: ['metrics', 'done'] }
 ];
+const IMPACT_STEPS = [
+  { title: 'Geçmiş indiriliyor', sub: 'Dosya içerikleri olmadan, yalnızca commit geçmişi', key: 'clone' },
+  { title: 'Eski commit analiz ediliyor', sub: 'Daha önce analiz edildiyse depodan okunur', key: 'base' },
+  { title: 'Yeni commit analiz ediliyor', sub: 'Daha önce analiz edildiyse depodan okunur', key: 'head' },
+  { title: 'Etki hesaplanıyor', sub: 'Değişen satırlar sembollere eşlenir, etki yayılır', key: 'impact' }
+];
+
+function currentStep(kind, job) {
+  if (!job) return 0;
+  if (kind === 'impact') {
+    if (job.step === 'base') return 1;
+    if (job.step === 'head') return 2;
+    if (['diff', 'impact', 'done'].includes(job.stage)) return 3;
+    return 0;
+  }
+  const index = ANALYZE_STEPS.findIndex((s) => s.stages.includes(job.stage));
+  return index < 0 ? 0 : index;
+}
 
 export function EmptyState({ onExample, disabled }) {
   return (
@@ -36,13 +56,17 @@ export function EmptyState({ onExample, disabled }) {
   );
 }
 
-export function LoadingOverlay({ startedAt }) {
+export function LoadingOverlay({ startedAt, kind = 'analyze', job, onCancel }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const steps = kind === 'impact' ? IMPACT_STEPS : ANALYZE_STEPS;
+  const current = currentStep(kind, job);
+  const counted = job?.total ? Math.min(1, (job.done || 0) / job.total) : null;
+  const title = kind === 'impact' ? 'İki commit karşılaştırılıyor' : 'Analiz ediliyor';
 
   return (
     <div className="cm-overlay cm-loading" role="status" aria-live="polite">
@@ -50,18 +74,29 @@ export function LoadingOverlay({ startedAt }) {
         <div className="cm-loading-head">
           <span className="cm-spinner" />
           <div>
-            <div className="cm-loading-title">Analiz ediliyor</div>
-            <div className="cm-muted">{seconds} sn · büyük repolarda 1–2 dakika sürebilir</div>
+            <div className="cm-loading-title">{title}</div>
+            <div className="cm-muted">
+              {seconds} sn · {job?.stage_label || 'Başlatılıyor'}
+              {job?.total ? ` · ${(job.done || 0).toLocaleString('tr-TR')} / ${job.total.toLocaleString('tr-TR')} dosya` : ''}
+            </div>
           </div>
         </div>
         <ol className="cm-steps">
-          {STEPS.map(([title, sub]) => (
-            <li key={title}>
-              <strong>{title}</strong>
-              <span>{sub}</span>
+          {steps.map((s, i) => (
+            <li key={s.title} className={i < current ? 'is-done' : i === current ? 'is-current' : 'is-pending'}>
+              <strong>{s.title}</strong>
+              <span>{s.sub}</span>
             </li>
           ))}
         </ol>
+        <div className={`cm-progress${counted === null ? ' is-indeterminate' : ''}`}>
+          <span style={counted === null ? undefined : { width: `${Math.round(counted * 100)}%` }} />
+        </div>
+        {onCancel && (
+          <div className="cm-loading-actions">
+            <button type="button" className="cm-btn-ghost" onClick={onCancel}>İptal et</button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { Handle, Position } from 'reactflow';
 import { KINDS, methodColor } from '../theme.js';
-import { ChevronDown, ChevronRight, DatabaseIcon, FileIcon } from './icons.jsx';
+import { ChevronDown, ChevronRight, DatabaseIcon, FileIcon, FolderIcon, ModulesIcon } from './icons.jsx';
 
 /*
  * Düğüm durumları (data.state):
@@ -88,6 +88,49 @@ export function GroupNode({ data }) {
         <ToggleButton open count={symbolCount} onClick={() => onToggle(info.id)} />
       </div>
       {visibleCount === 0 && <div className="cm-group-empty">Gösterilecek sembol yok</div>}
+    </div>
+  );
+}
+
+function GroupIcon({ group, size }) {
+  return group.kind === 'module' ? <ModulesIcon size={size} /> : <FolderIcon size={size} />;
+}
+const groupMeta = (group, fileCount, symbolCount) =>
+  `${group.kind === 'module' ? 'modül kümesi' : 'klasör'} · ${fileCount} dosya · ${symbolCount} yapı`;
+
+/** Kapalı grup (klasör ya da modül kümesi): tek kutu. */
+export function ClusterNode({ data }) {
+  const { group, state, risk, fileCount, symbolCount, affectedInside, onToggleGroup } = data;
+  return (
+    <div className={`cm-node cm-file cm-cluster is-${state}${risk ? ` risk-${risk}` : ''}`} title={group.label}>
+      <Handles />
+      <span className="cm-file-icon"><GroupIcon group={group} size={17} /></span>
+      <div className="cm-node-text">
+        <div className="cm-node-name">{group.label}</div>
+        <div className="cm-node-meta">{groupMeta(group, fileCount, symbolCount)}</div>
+      </div>
+      <ToggleButton open={false} count={fileCount} onClick={() => onToggleGroup(group.id)} />
+      {affectedInside > 0 && (
+        <span className="cm-impact-badge" title={`İçinde ${affectedInside} etkilenen yapı`}>{affectedInside}</span>
+      )}
+    </div>
+  );
+}
+
+/** Açık grup: dosyaları içeren çerçeve. */
+export function ClusterGroupNode({ data }) {
+  const { group, state, risk, fileCount, symbolCount, onToggleGroup } = data;
+  return (
+    <div className={`cm-group cm-cluster-group is-${state}${risk ? ` risk-${risk}` : ''}`}>
+      <Handles />
+      <div className="cm-group-header cm-cluster-header" title={group.label}>
+        <span className="cm-file-icon"><GroupIcon group={group} size={16} /></span>
+        <div className="cm-node-text">
+          <div className="cm-node-name">{group.label}</div>
+          <div className="cm-node-meta">{groupMeta(group, fileCount, symbolCount)}</div>
+        </div>
+        <ToggleButton open count={fileCount} onClick={() => onToggleGroup(group.id)} />
+      </div>
     </div>
   );
 }

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import ReactFlow, { Background, Controls, MiniMap, useReactFlow } from 'reactflow';
 import { IMPACT_COLOR, KINDS } from '../theme.js';
-import { FileNode, GroupNode, SymbolNode } from './nodes.jsx';
+import { ClusterGroupNode, ClusterNode, FileNode, GroupNode, SymbolNode } from './nodes.jsx';
 
-const NODE_TYPES = { file: FileNode, fileGroup: GroupNode, symbol: SymbolNode };
+const NODE_TYPES = {
+  file: FileNode, fileGroup: GroupNode, symbol: SymbolNode, cluster: ClusterNode, clusterGroup: ClusterGroupNode
+};
 const MIN_ZOOM = 0.05;
 
 /**
@@ -19,9 +21,13 @@ function boundsOf(list, byId) {
   let x1 = -Infinity;
   let y1 = -Infinity;
   list.forEach((n) => {
-    const parent = n.parentNode ? byId.get(n.parentNode) : null;
-    const x = n.position.x + (parent ? parent.position.x : 0);
-    const y = n.position.y + (parent ? parent.position.y : 0);
+    // Konumlar ebeveyne göreli; iç içe gruplarda tüm zincir toplanır
+    let x = n.position.x;
+    let y = n.position.y;
+    for (let p = n.parentNode && byId.get(n.parentNode); p; p = p.parentNode && byId.get(p.parentNode)) {
+      x += p.position.x;
+      y += p.position.y;
+    }
     x0 = Math.min(x0, x);
     y0 = Math.min(y0, y);
     x1 = Math.max(x1, x + (n.style?.width || 0));
@@ -34,7 +40,8 @@ function miniMapColor(node) {
   const state = node.data?.state;
   if (state === 'affected') return IMPACT_COLOR;
   if (state === 'selected' || state === 'seed') return '#4F46E5';
-  if (node.type === 'fileGroup') return '#E4E7EC';
+  if (node.type === 'fileGroup' || node.type === 'clusterGroup') return '#E4E7EC';
+  if (node.type === 'cluster') return '#98A2B3';
   return (KINDS[node.data?.info?.kind] || KINDS.unknown).color;
 }
 
@@ -43,13 +50,14 @@ function miniMapColor(node) {
  * sonra) ids düğümlerine, ids boşsa tüm haritaya yakınlaşır. withImpact ise
  * etkilenen düğümler de çerçeveye alınır.
  */
-export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fitRequest, layoutKey }) {
+export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fitRequest, layoutKey, pending }) {
   const { setViewport } = useReactFlow();
   const handled = useRef(null);
   const wrapper = useRef(null);
 
   useEffect(() => {
-    if (!fitRequest || handled.current === fitRequest.key || !nodes.length) return undefined;
+    // Yeni yerleşim gelmeden sığdırılmaz: açılan grup eski kutuyla aynı kimliği taşır
+    if (!fitRequest || handled.current === fitRequest.key || !nodes.length || pending) return undefined;
     const present = new Set(nodes.map((n) => n.id));
     const primary = (fitRequest.ids || []).filter((id) => present.has(id));
     if (fitRequest.ids?.length && !primary.length) return undefined; // yerleşim henüz gelmedi
@@ -82,7 +90,7 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
       );
     }, 40);
     return () => clearTimeout(timer);
-  }, [fitRequest, nodes, layoutKey, setViewport]);
+  }, [fitRequest, nodes, layoutKey, pending, setViewport]);
 
   return (
     <div ref={wrapper} className="cm-flow">

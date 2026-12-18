@@ -143,3 +143,41 @@ export function computeImpact(model, selectedId) {
   const files = new Set(Array.from(distance.keys()).map((id) => model.nodes.get(id).file));
   return { seeds, distance, score, risk, riskCounts, hotEdges, fileCount: files.size };
 }
+
+/**
+ * Sunucunun değişiklik etkisi raporunu (POST /api/jobs/impact) haritadaki
+ * vurgu biçimine çevirir: değişen semboller "seed", etkilenenler skor ve
+ * riskleriyle. Rapor başka bir commit'e ait olabilir; haritada bulunmayan
+ * kimlikler yalnızca raporda listelenir.
+ */
+export function impactFromReport(model, report) {
+  if (!model || !report) return null;
+  const seeds = new Set(report.changed.map((c) => c.id).filter((id) => model.nodes.has(id)));
+  const distance = new Map();
+  const score = new Map();
+  const risk = new Map();
+  const riskCounts = { high: 0, medium: 0, low: 0 };
+  const hotEdges = new Set();
+
+  report.affected.forEach((a) => {
+    if (!model.nodes.has(a.id) || seeds.has(a.id)) return;
+    distance.set(a.id, a.distance);
+    score.set(a.id, a.score);
+    risk.set(a.id, a.risk);
+    riskCounts[a.risk] += 1;
+    // Açıklama zinciri: etkilenen -> ... -> değişen; her adım bir bağımlılık kenarı
+    const chain = a.chain || [];
+    for (let i = 0; i + 1 < chain.length; i += 1) {
+      (model.outgoing.get(chain[i]) || []).forEach((e) => {
+        if (e.target === chain[i + 1]) hotEdges.add(`${e.source}|${e.target}|${e.relation}`);
+      });
+      // Kolon -> tablo gibi "içerir" adımları ters yöndedir
+      (model.incoming.get(chain[i]) || []).forEach((e) => {
+        if (e.source === chain[i + 1]) hotEdges.add(`${e.source}|${e.target}|${e.relation}`);
+      });
+    }
+  });
+
+  const files = new Set(Array.from(distance.keys()).map((id) => model.nodes.get(id).file));
+  return { seeds, distance, score, risk, riskCounts, hotEdges, fileCount: files.size, fromReport: true };
+}

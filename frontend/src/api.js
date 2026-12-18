@@ -1,30 +1,91 @@
-const API_URL = '/api/analyze';
-const TIMEOUT_MS = 180000; // büyük repolar için 3 dakika
+/**
+ * Backend ile konuşan tek yer.
+ *
+ * Uzun işlemler (analiz, iki commit karşılaştırması) arka plan işi olarak
+ * başlatılır: POST /api/jobs/... iş kimliği döndürür, durum
+ * GET /api/jobs/{id} ile sorgulanır. İlerleme (aşama, ayrıştırılan dosya
+ * sayısı) onProgress'e iletilir; AbortSignal işi sunucuda da iptal eder.
+ */
 
-/** Repoyu analiz ettirir; hata durumunda kullanıcıya gösterilecek mesajla Error fırlatır. */
-export async function analyzeRepo(repoUrl, targetNode) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+const POLL_MS = 400;
+
+async function request(url, { method = 'GET', body, signal } = {}) {
+  let response;
   try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ repo_url: repoUrl, target_node: targetNode }),
-      signal: controller.signal
+    response = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal
     });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.detail || `Sunucu hatası (${response.status}).`);
-    }
-    return await response.json();
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error(`İstek ${TIMEOUT_MS / 1000} saniye içinde tamamlanmadı.`, { cause: err });
-    if (err instanceof TypeError) throw new Error('Sunucuya ulaşılamadı. Backend çalışıyor mu?', { cause: err });
-    throw err;
-  } finally {
-    clearTimeout(timeout);
+    if (err.name === 'AbortError') throw err;
+    throw new Error('Sunucuya ulaşılamadı. Backend çalışıyor mu?', { cause: err });
   }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const error = new Error(data?.detail || `Sunucu hatası (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
 }
+
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => {
+    clearTimeout(timer);
+    reject(new DOMException('İptal edildi', 'AbortError'));
+  }, { once: true });
+});
+
+/** İşi başlatır, bitene kadar izler; sonucu döndürür. */
+export async function runJob(kind, body, { onProgress, onStart, signal } = {}) {
+  let job = await request(`/api/jobs/${kind}`, { method: 'POST', body, signal });
+  onStart?.(job.id);
+  const cancel = () => {
+    fetch(`/api/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {});
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    while (job.status === 'queued' || job.status === 'running') {
+      onProgress?.(job);
+      await sleep(POLL_MS, signal);
+      job = await request(`/api/jobs/${job.id}`, { signal });
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
+  onProgress?.(job);
+  if (job.status !== 'done') {
+    const error = new Error(job.error?.detail || 'İş tamamlanamadı.');
+    error.status = job.error?.status_code;
+    throw error;
+  }
+  return { ...job.result, jobId: job.id };
+}
+
+export const analyzeRepo = (repoUrl, targetNode, options) =>
+  runJob('analyze', { repo_url: repoUrl, target_node: targetNode }, options);
+
+export const compareCommits = ({ repoUrl, base, head, pr }, options) =>
+  runJob('impact', {
+    repo_url: repoUrl,
+    base: base || '',
+    head: head || '',
+    pr: pr === '' || pr === undefined || pr === null ? null : Number(pr),
+    limit: 500
+  }, options);
+
+export const reportUrl = (jobId, format = 'html') => `/api/jobs/${jobId}/report?format=${format}`;
+
+export const listSnapshots = (repoUrl) =>
+  request(`/api/snapshots?repo_url=${encodeURIComponent(repoUrl)}`);
+
+export const listQueries = () => request('/api/queries');
+
+export const runQuery = (repoUrl, name, params, commitSha = '') =>
+  request('/api/query', { method: 'POST', body: { repo_url: repoUrl, name, params, commit_sha: commitSha } });
 
 /** "https://github.com/pallets/itsdangerous" -> "pallets/itsdangerous" */
 export function repoLabelOf(url) {

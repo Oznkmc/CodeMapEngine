@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from 'reactflow';
 import 'reactflow/dist/style.css';
 
-import { analyzeRepo, repoLabelOf } from './api.js';
+import { analyzeRepo, compareCommits, repoLabelOf } from './api.js';
 import DetailsPanel from './components/DetailsPanel.jsx';
 import GraphCanvas from './components/GraphCanvas.jsx';
+import ImpactReport from './components/ImpactReport.jsx';
 import { FitIcon } from './components/icons.jsx';
 import { EmptyState, LoadingOverlay } from './components/Overlays.jsx';
 import SearchBox from './components/SearchBox.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import { toFlow } from './graph/flow.js';
-import { computeImpact } from './graph/impact.js';
+import { computeImpact, impactFromReport } from './graph/impact.js';
 import { layoutView } from './graph/layout.js';
 import { buildModel } from './graph/model.js';
-import { buildView } from './graph/view.js';
+import { buildGroups, buildView, isGroupId } from './graph/view.js';
 
 // Bu sayıdan az düğümü olan repolarda tüm dosyalar açık başlar
 const AUTO_EXPAND_LIMIT = 80;
@@ -21,6 +22,8 @@ const AUTO_EXPAND_LIMIT = 80;
 const API_EXPAND_LIMIT = 8;
 // "Tümünü aç" bundan büyük repolarda tarayıcıyı kilitleyebilir
 const EXPAND_ALL_LIMIT = 1500;
+// Bundan çok dosyası olan repolar klasörlere gruplanmış başlar (bilişsel yük)
+const AUTO_GROUP_FILES = 150;
 
 const toggled = (set, value) => {
   const next = new Set(set);
@@ -33,9 +36,14 @@ function Workspace() {
   // Analiz
   const [repoUrl, setRepoUrl] = useState('');
   const [targetNode, setTargetNode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(null); // null | 'analyze' | 'impact'
   const [startedAt, setStartedAt] = useState(0);
+  const [job, setJob] = useState(null); // çalışan işin son durumu (aşama, ilerleme)
+  const abortRef = useRef(null);
   const [error, setError] = useState('');
+  const [compareError, setCompareError] = useState('');
+  const [report, setReport] = useState(null); // değişiklik etkisi raporu
+  const [showReport, setShowReport] = useState(false);
   const [model, setModel] = useState(null);
   const [repoLabel, setRepoLabel] = useState('');
 
@@ -46,6 +54,9 @@ function Workspace() {
   const [showIsolated, setShowIsolated] = useState(false);
   const [pinned, setPinned] = useState(() => new Set()); // bağlantısız olsa da gösterilecek dosyalar
   const [selectedId, setSelectedId] = useState(null);
+  const [grouping, setGrouping] = useState('none');
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [impactOnly, setImpactOnly] = useState(false);
   const [layout, setLayout] = useState(null); // { model, view, positions }
   const [fitRequest, setFitRequest] = useState(null);
 
@@ -53,12 +64,32 @@ function Workspace() {
     setFitRequest((prev) => ({ key: (prev?.key ?? 0) + 1, ids, withImpact }));
   }, []);
 
+  const groups = useMemo(() => buildGroups(model, grouping), [model, grouping]);
+
+  // Seçim varsa seçimin etkisi; yoksa açık rapor haritada gösterilir
+  const reportImpact = useMemo(
+    () => (showReport ? impactFromReport(model, report) : null),
+    [model, report, showReport]
+  );
+  const selectionImpact = useMemo(() => computeImpact(model, selectedId), [model, selectedId]);
+  const impact = selectionImpact || reportImpact;
+
+  // "Yalnızca etki yolu": seçilen/değişen ve etkilenen yapıların dosyaları
+  const onlyFiles = useMemo(() => {
+    if (!impactOnly || !impact) return null;
+    const ids = [...impact.seeds, ...impact.distance.keys()];
+    return new Set(ids.map((id) => model.nodes.get(id).file));
+  }, [impactOnly, impact, model]);
+
   const view = useMemo(
     () =>
       model
-        ? buildView(model, { expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds: pinned })
+        ? buildView(model, {
+          expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds: pinned,
+          grouping: groups, openGroups, onlyFiles
+        })
         : null,
-    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned]
+    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned, groups, openGroups, onlyFiles]
   );
 
   // Yerleşim asenkron (ELK); yenisi gelene kadar eskisi ekranda kalır
@@ -77,7 +108,13 @@ function Workspace() {
     };
   }, [model, view]);
 
-  const impact = useMemo(() => computeImpact(model, selectedId), [model, selectedId]);
+  const toggleGroup = useCallback(
+    (groupId) => {
+      setOpenGroups((prev) => toggled(prev, groupId));
+      requestFit([groupId]);
+    },
+    [requestFit]
+  );
 
   const toggleFile = useCallback(
     (fileId) => {
@@ -95,9 +132,10 @@ function Workspace() {
       positions: layout.positions,
       impact,
       selectedId,
-      onToggle: toggleFile
+      onToggle: toggleFile,
+      onToggleGroup: toggleGroup
     });
-  }, [layout, model, impact, selectedId, toggleFile]);
+  }, [layout, model, impact, selectedId, toggleFile, toggleGroup]);
 
   /** Bir yapıyı seçer; görünmüyorsa dosyasını açar ve ona yakınlaşır. */
   const selectAndReveal = useCallback(
@@ -105,16 +143,35 @@ function Workspace() {
       const node = model?.nodes.get(id);
       if (!node) return;
       setSelectedId(id);
+      const group = groups.groupOf.get(node.file);
+      if (group) setOpenGroups((prev) => (prev.has(group) ? prev : new Set(prev).add(group)));
       if (node.id !== node.file) {
         setExpanded((prev) => (prev.has(node.file) ? prev : new Set(prev).add(node.file)));
         setHiddenKinds((prev) => (prev.has(node.kind) ? toggled(prev, node.kind) : prev));
       }
-      const fileVisible = view?.items.some((item) => item.id === node.file);
+      const fileVisible = view?.items.some((item) => item.id === node.file
+        || (item.children || []).some((c) => c.id === node.file));
       if (!fileVisible) setPinned((prev) => new Set(prev).add(node.file));
       requestFit([id], true);
     },
-    [model, view, requestFit]
+    [model, view, groups, requestFit]
   );
+
+  const startJob = (kind) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(kind);
+    setJob(null);
+    setStartedAt(Date.now());
+    return { signal: controller.signal, onProgress: setJob };
+  };
+  const endJob = (controller) => {
+    if (abortRef.current === controller) abortRef.current = null;
+    setLoading(null);
+    setJob(null);
+  };
+  const cancelJob = () => abortRef.current?.abort();
 
   const analyze = async (url = repoUrl) => {
     const repo = url.trim();
@@ -123,11 +180,11 @@ function Workspace() {
       return;
     }
     setRepoUrl(repo);
-    setLoading(true);
-    setStartedAt(Date.now());
     setError('');
+    const options = startJob('analyze');
+    const controller = abortRef.current;
     try {
-      const next = buildModel(await analyzeRepo(repo, targetNode.trim()));
+      const next = buildModel(await analyzeRepo(repo, targetNode.trim(), options));
       const focusFiles = Array.from(next.focusIds).map((id) => next.nodes.get(id).file);
       // Diller arası API bağı olan dosyalar açık başlar: çağıran ve uç noktayı tanımlayan
       const apiFiles = next.edges
@@ -136,14 +193,40 @@ function Workspace() {
       const initial = new Set([...focusFiles, ...apiFiles.slice(0, API_EXPAND_LIMIT * 2)]);
       setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : initial));
       setPinned(new Set());
+      const startGrouping = next.files.size > AUTO_GROUP_FILES ? 'folder' : 'none';
+      const startGroups = buildGroups(next, startGrouping);
+      setGrouping(startGrouping);
+      // Gruplar kapalı başlar (servisler / klasörler arası genel görünüm); yalnızca odak açılır
+      setOpenGroups(new Set(focusFiles.map((f) => startGroups.groupOf.get(f)).filter(Boolean)));
+      setImpactOnly(false);
+      setReport(null);
+      setShowReport(false);
+      setCompareError('');
       setSelectedId(next.focusIds.size === 1 ? Array.from(next.focusIds)[0] : null);
       setModel(next);
       setRepoLabel(repoLabelOf(repo));
       requestFit([]);
     } catch (err) {
-      setError(err.message || 'Bir hata oluştu.');
+      if (err.name !== 'AbortError') setError(err.message || 'Bir hata oluştu.');
     } finally {
-      setLoading(false);
+      endJob(controller);
+    }
+  };
+
+  const compare = async (params) => {
+    setCompareError('');
+    const options = startJob('impact');
+    const controller = abortRef.current;
+    try {
+      const result = await compareCommits({ repoUrl, ...params }, options);
+      setReport(result);
+      setShowReport(true);
+      setSelectedId(null);
+      requestFit([], false);
+    } catch (err) {
+      if (err.name !== 'AbortError') setCompareError(err.message || 'Bir hata oluştu.');
+    } finally {
+      endJob(controller);
     }
   };
 
@@ -160,6 +243,15 @@ function Workspace() {
     toggleKind: (k) => setHiddenKinds((prev) => toggled(prev, k)),
     toggleRelation: (r) => setHiddenRelations((prev) => toggled(prev, r)),
     toggleIsolated: () => setShowIsolated((v) => !v),
+    toggleImpactOnly: () => {
+      setImpactOnly((v) => !v);
+      requestFit([], true);
+    },
+    setGrouping: (g) => {
+      setGrouping(g);
+      setOpenGroups(new Set());
+      requestFit([]);
+    },
     expandAll: () => {
       if (model.nodes.size > EXPAND_ALL_LIMIT) {
         setError(`Bu repo çok büyük (${model.nodes.size} yapı); dosyaları tek tek açın ya da arama kullanın.`);
@@ -170,27 +262,44 @@ function Workspace() {
     },
     collapseAll: () => {
       setExpanded(new Set());
+      setOpenGroups(new Set());
       requestFit([]);
+    }
+  };
+
+  const impactProps = {
+    repoUrl,
+    snapshotSha: model?.snapshot?.commit_sha,
+    onCompare: compare,
+    busy: loading === 'impact',
+    error: compareError,
+    hasReport: !!report && !showReport,
+    onShowReport: () => {
+      setShowReport(true);
+      setSelectedId(null);
     }
   };
 
   const layoutPending = !!view && layout?.view !== view;
   const hasDetails = !!(model && selectedId && model.nodes.has(selectedId));
+  const reportOpen = !hasDetails && showReport && !!report;
 
   return (
-    <div className={`cm-app${hasDetails ? ' has-details' : ''}`}>
+    <div className={`cm-app${hasDetails || reportOpen ? ' has-details' : ''}${reportOpen ? ' has-report' : ''}`}>
       <Sidebar
         repoUrl={repoUrl}
         setRepoUrl={setRepoUrl}
         targetNode={targetNode}
         setTargetNode={setTargetNode}
         onAnalyze={() => analyze()}
-        loading={loading}
+        loading={loading === 'analyze'}
         error={error}
         model={model}
         repoLabel={repoLabel}
-        filters={{ hiddenKinds, hiddenRelations, showIsolated }}
+        filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly }}
         actions={actions}
+        impactProps={impactProps}
+        hasImpact={!!impact}
         hiddenFiles={view?.hiddenFiles ?? 0}
         onSelect={selectAndReveal}
         selectedId={selectedId}
@@ -224,13 +333,17 @@ function Workspace() {
           <GraphCanvas
             nodes={flow.nodes}
             edges={flow.edges}
-            onNodeClick={(id) => setSelectedId((cur) => (cur === id ? null : id))}
+            onNodeClick={(id) => {
+              if (isGroupId(id)) toggleGroup(id);
+              else setSelectedId((cur) => (cur === id ? null : id));
+            }}
             onPaneClick={() => setSelectedId(null)}
             fitRequest={fitRequest}
             layoutKey={layout}
+            pending={layoutPending}
           />
-          {!model && !loading && <EmptyState onExample={(url) => analyze(url)} disabled={loading} />}
-          {loading && <LoadingOverlay startedAt={startedAt} />}
+          {!model && !loading && <EmptyState onExample={(url) => analyze(url)} disabled={!!loading} />}
+          {loading && <LoadingOverlay startedAt={startedAt} kind={loading} job={job} onCancel={cancelJob} />}
           {model && !impact && flow.nodes.length > 0 && (
             <div className="cm-canvas-hint">Bir yapıya tıklayın: onu değiştirmenin neleri etkileyeceği görünür.</div>
           )}
@@ -245,6 +358,16 @@ function Workspace() {
           impact={impact}
           onSelect={selectAndReveal}
           onClose={() => setSelectedId(null)}
+          onBack={report && showReport ? () => setSelectedId(null) : null}
+        />
+      )}
+      {reportOpen && (
+        <ImpactReport
+          key={report.jobId}
+          report={report}
+          model={model}
+          onSelect={selectAndReveal}
+          onClose={() => setShowReport(false)}
         />
       )}
     </div>

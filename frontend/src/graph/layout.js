@@ -14,7 +14,10 @@ export const SIZES = {
   symbol: { width: 224, height: 50 },
   groupHeader: 52,
   groupPad: 14,
-  emptyGroup: { width: 248, height: 96 }
+  emptyGroup: { width: 248, height: 96 },
+  cluster: { width: 268, height: 76 },
+  clusterHeader: 58,
+  clusterPad: 18
 };
 
 let elk = null;
@@ -45,17 +48,31 @@ const GROUP_OPTIONS = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '56'
 };
 
-/** Dönüş: Map(id -> { x, y, width, height, parent }) ; çocuk konumları gruba görelidir. */
+const CLUSTER_OPTIONS = {
+  'elk.padding': `[top=${SIZES.clusterHeader},left=${SIZES.clusterPad},bottom=${SIZES.clusterPad},right=${SIZES.clusterPad}]`,
+  'elk.spacing.nodeNode': '18',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '64'
+};
+
+function toElk(item) {
+  if (item.type === 'file') return { id: item.id, ...SIZES.file };
+  if (item.type === 'cluster') return { id: item.id, ...SIZES.cluster };
+  if (!item.children.length) return { id: item.id, ...SIZES.emptyGroup };
+  if (item.type === 'clusterGroup') {
+    return { id: item.id, layoutOptions: CLUSTER_OPTIONS, children: item.children.map(toElk) };
+  }
+  return {
+    id: item.id,
+    layoutOptions: GROUP_OPTIONS,
+    children: item.children.map((c) => ({ id: c, ...SIZES.symbol }))
+  };
+}
+
+const countNodes = (n) => 1 + (n.children || []).reduce((s, c) => s + countNodes(c), 0);
+
+/** Dönüş: Map(id -> { x, y, width, height, parent }) ; çocuk konumları ebeveyne görelidir. */
 export async function layoutView(view) {
-  const children = view.items.map((item) => {
-    if (item.type === 'file') return { id: item.id, ...SIZES.file };
-    if (!item.children.length) return { id: item.id, ...SIZES.emptyGroup };
-    return {
-      id: item.id,
-      layoutOptions: GROUP_OPTIONS,
-      children: item.children.map((c) => ({ id: c, ...SIZES.symbol }))
-    };
-  });
+  const children = view.items.map(toElk);
 
   const edges = view.edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] }));
   const run = (placement) => getElk().layout({
@@ -65,7 +82,7 @@ export async function layoutView(view) {
     edges
   });
 
-  const nodeCount = children.reduce((n, c) => n + 1 + (c.children?.length || 0), 0);
+  const nodeCount = children.reduce((n, c) => n + countNodes(c), 0);
   const large = nodeCount > LARGE_VIEW.nodes || edges.length > LARGE_VIEW.edges;
   let result;
   if (large) {
@@ -79,11 +96,10 @@ export async function layoutView(view) {
   }
 
   const positions = new Map();
-  (result.children || []).forEach((n) => {
-    positions.set(n.id, { x: n.x, y: n.y, width: n.width, height: n.height, parent: null });
-    (n.children || []).forEach((c) => {
-      positions.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height, parent: n.id });
-    });
-  });
+  const record = (n, parent) => {
+    positions.set(n.id, { x: n.x, y: n.y, width: n.width, height: n.height, parent });
+    (n.children || []).forEach((c) => record(c, n.id));
+  };
+  (result.children || []).forEach((n) => record(n, null));
   return positions;
 }

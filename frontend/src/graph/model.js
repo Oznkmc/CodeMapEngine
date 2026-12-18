@@ -47,7 +47,7 @@ export function parentSymbolOf(id) {
 const METRIC_KEYS = [
   'complexity', 'loc', 'line', 'end_line', 'signature', 'fan_in', 'fan_out',
   'ca', 'ce', 'instability', 'betweenness', 'lines',
-  'wmc', 'atfd', 'tcc', 'god_class', 'abstract', 'methods', 'fields'
+  'wmc', 'atfd', 'tcc', 'god_class', 'abstract', 'methods', 'fields', 'module', 'complexity_total'
 ];
 
 function metricsOf(attrs) {
@@ -181,6 +181,8 @@ export function buildModel(data) {
     metrics: data.metrics || null,
     architecture: data.architecture || null,
     impactModel: data.impact_model || null,
+    snapshot: data.snapshot || null,
+    jobId: data.jobId || null,
     stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
     hotspots
   };

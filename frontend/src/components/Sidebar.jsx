@@ -1,6 +1,8 @@
 import { KINDS, RELATIONS, methodColor, relationInfo } from '../theme.js';
 import { isTopLevel } from '../graph/model.js';
-import { CollapseIcon, ExpandIcon, LogoMark } from './icons.jsx';
+import { reportUrl } from '../api.js';
+import { ChangeImpact, Queries } from './AnalysisPanels.jsx';
+import { CollapseIcon, DownloadIcon, ExpandIcon, LogoMark } from './icons.jsx';
 
 const RELATION_ORDER = [
   'calls_api', 'handled_by', 'writes_table', 'reads_table', 'maps_to', 'foreign_key', 'calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
@@ -106,8 +108,11 @@ function Summary({ model, repoLabel }) {
   );
 }
 
-function ViewOptions({ model, filters, actions, hiddenFiles }) {
-  const { hiddenKinds, hiddenRelations, showIsolated } = filters;
+const GROUPINGS = [['none', 'Yok'], ['folder', 'Klasör'], ['module', 'Modül']];
+
+function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
+  const { hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly } = filters;
+  const hasModules = (model.metrics?.modules || []).length > 0;
   const relations = RELATION_ORDER.filter((r) => model.stats.relationCounts[r])
     .concat(Object.keys(model.stats.relationCounts).filter((r) => !RELATIONS[r]));
   return (
@@ -124,6 +129,22 @@ function ViewOptions({ model, filters, actions, hiddenFiles }) {
         </div>
       }
     >
+      <div className="cm-subhead">Dosyaları grupla</div>
+      <div className="cm-segment">
+        {GROUPINGS.map(([key, label]) => (
+          <button key={key} type="button" className={grouping === key ? 'is-active' : ''}
+            disabled={key === 'module' && !hasModules}
+            title={key === 'module' ? 'Birbirine yoğun bağlı dosyalar (Louvain topluluk tespiti)' : undefined}
+            onClick={() => actions.setGrouping(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <label className="cm-check" style={{ marginTop: 8 }}>
+        <input type="checkbox" checked={impactOnly} disabled={!hasImpact} onChange={actions.toggleImpactOnly} />
+        Yalnızca etki yolunu göster
+      </label>
+
       <div className="cm-subhead">Açık dosyalarda göster</div>
       <div className="cm-chips">
         {[
@@ -323,6 +344,7 @@ function Architecture({ model, onSelect, selectedId }) {
   const complex = (metrics.hotspots?.complexity || [])
     .filter((h) => h.value > (metrics.thresholds?.complex_function ?? 10)).slice(0, 5);
   const unstable = (metrics.packages || []).filter((p) => p.ca + p.ce > 0).slice(0, 4);
+  const risky = (metrics.risky_files || []).slice(0, 6);
   const stat = (label, value, title, warn = false) => (
     <div className={`cm-metric${warn ? ' is-warn' : ''}`} title={title}>
       <dt>{label}</dt>
@@ -338,9 +360,26 @@ function Architecture({ model, onSelect, selectedId }) {
         {stat('Ort. karmaşıklık', s.avg_complexity, 'Fonksiyon başına ortalama CC')}
         {stat('Bağımlılık derinliği', s.depth, 'Döngüler tek düğüme indirgendikten sonra en uzun bağımlılık zinciri')}
         {stat('Genişlik', s.width, 'Aynı derinlikteki en fazla dosya')}
+        {s.modules !== undefined && stat('Modül kümesi', s.modules,
+          `Louvain topluluk tespiti; modülerlik Q = ${s.modularity}`)}
         {arch && stat('Kural ihlali', arch.summary.violations, 'architecture.yml kurallarına aykırı dosya bağımlılıkları',
           arch.summary.violations > 0)}
       </dl>
+
+      {risky.length > 0 && (
+        <>
+          <div className="cm-arch-sub">Değişmesi en riskli dosyalar</div>
+          <ul className="cm-hotspots">
+            {risky.map((r) => (
+              <li key={r.id}>
+                <ItemButton model={model} id={r.id} onSelect={onSelect} selectedId={selectedId}
+                  meta={`Ca ${r.ca} · toplam CC ${r.complexity}`} count={r.score}
+                  countTitle="Risk = Ca × toplam karmaşıklık" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {arch && arch.violations.length > 0 && (
         <>
@@ -421,8 +460,23 @@ function Architecture({ model, onSelect, selectedId }) {
   );
 }
 
+function ReportLinks({ jobId }) {
+  if (!jobId) return null;
+  return (
+    <div className="cm-btn-row">
+      <a className="cm-btn-ghost" href={reportUrl(jobId, 'html')} target="_blank" rel="noreferrer"
+        title="Tek sayfa rapor; tarayıcıdan PDF olarak yazdırılabilir">
+        <DownloadIcon size={14} /> Analiz raporu
+      </a>
+      <a className="cm-btn-ghost" href={reportUrl(jobId, 'json')}>
+        <DownloadIcon size={14} /> JSON
+      </a>
+    </div>
+  );
+}
+
 export default function Sidebar(props) {
-  const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId } = props;
+  const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId, impactProps, hasImpact } = props;
   return (
     <aside className="cm-sidebar">
       <header className="cm-brand">
@@ -439,11 +493,15 @@ export default function Sidebar(props) {
         {model && (
           <>
             <Summary model={model} repoLabel={repoLabel} />
+            <ReportLinks jobId={model.jobId} />
+            <ChangeImpact {...impactProps} />
             <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <Architecture model={model} onSelect={onSelect} selectedId={selectedId} />
-            <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} />
+            <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles}
+              hasImpact={hasImpact} />
             <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
+            <Queries repoUrl={impactProps.repoUrl} model={model} onSelect={onSelect} />
           </>
         )}
       </div>
