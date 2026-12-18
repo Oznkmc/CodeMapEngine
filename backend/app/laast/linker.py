@@ -14,6 +14,12 @@ kullanımlara aday olur: üretim kodundaki request.getHeader() bir test
 sınıfının sahte getHeader metoduna bağlanmaz.
 Hiçbirine uymayanlar (print, len, console.log, dış kütüphaneler) grafa eklenmez.
 
+Koleksiyonların ve standart kütüphanenin çok yaygın metot adları (``get``,
+``append``, ``split`` …) başka bir nesne üzerinden çağrıldığında çözülmez:
+``config.get("x")`` neredeyse her zaman bir sözlüktür; projede tek bir
+``get`` metodu var diye ona bağlanırsa o dosya yüzlerce yerden "kullanılıyor"
+görünür. Niteleyici bilinen bir sınıfın adıysa (``Settings.get()``) çözülür.
+
 Başka bir nesne üzerinden yapılan çağrı (``service.create()``) çağıranın
 kendisine çözülmez: denetleyicideki ``create`` metodu servisin aynı adlı
 metodunu çağırdığında aynı dosyadaki tanım yerine servisinki bulunur.
@@ -38,6 +44,24 @@ LANGUAGE_FAMILY = {"javascript": "js", "typescript": "js", "tsx": "js"}
 
 # Nesnenin kendisini gösteren niteleyiciler: this.run() çağıranın sınıfında aranır
 SELF_QUALIFIERS = {"", "this", "self", "cls"}
+
+# Türü bilinmeyen bir nesne üzerinden çağrıldığında çözülmeyen adlar
+GENERIC_METHODS = frozenset({
+    # koleksiyonlar
+    "get", "set", "put", "add", "remove", "pop", "append", "extend", "insert", "clear", "copy",
+    "keys", "values", "items", "setdefault", "push", "shift", "unshift", "slice", "splice",
+    "map", "filter", "reduce", "forEach", "some", "every", "includes", "indexOf",
+    "sort", "reverse", "contains", "containsKey", "isEmpty", "size", "length", "has",
+    # "find", "update", "save", "delete", "index" bilinçli olarak yok: depo / servis
+    # metotlarında da çok kullanılıyor (orderRepository.find)
+    # metin
+    "join", "split", "replace", "strip", "trim", "format", "startswith", "endswith", "startsWith",
+    "endsWith", "lower", "upper", "toLowerCase", "toUpperCase", "encode", "decode", "toString",
+    "equals", "hashCode", "substring",
+    # akış, söz, günlük, dosya
+    "then", "catch", "finally", "log", "debug", "info", "warn", "warning", "error",
+    "read", "write", "close", "open", "next", "emit", "on", "apply", "call", "bind",
+})
 
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "testing"}
 _TEST_FILE_RE = re.compile(
@@ -109,6 +133,8 @@ def link(project: LProject) -> tuple[dict, list]:
     for module in project.modules:
         for container in iter_containers(module):
             for ref in container.references:
+                if ref.kind == RefKind.CALL and _generic_call(ref.qualifier, ref.name, resolver):
+                    continue
                 relation_type, types_only = RELATION_FOR[ref.kind]
                 exclude = container.id if ref.qualifier not in SELF_QUALIFIERS else None
                 for target in resolver.resolve(module.id, ref.name, types_only=types_only,
@@ -116,6 +142,14 @@ def link(project: LProject) -> tuple[dict, list]:
                     add_edge(container.id, target, relation_type)
 
     return {"files": files, "classes": classes, "functions": functions}, edges
+
+
+def _generic_call(qualifier: str, name: str, resolver: NameResolver) -> bool:
+    """``data.get()`` gibi türü bilinmeyen bir nesne üzerinden yaygın bir metot çağrısı mı?"""
+    if name not in GENERIC_METHODS or qualifier in SELF_QUALIFIERS:
+        return False
+    owner = qualifier.rsplit(".", 1)[-1]
+    return owner not in resolver.class_names
 
 
 class NameResolver:
@@ -136,6 +170,7 @@ class NameResolver:
         if module_imports is None:
             module_imports = _resolve_imports(project)
         self.class_ids = set(classes)
+        self.class_names = {short_name(c) for c in classes}
         self.by_file: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
         self.by_name: dict[str, list[str]] = defaultdict(list)
         for node_id in classes + functions:
