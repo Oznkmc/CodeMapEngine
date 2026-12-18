@@ -8,7 +8,10 @@ Kısa adla yapılan kullanımları (LReference) gerçek düğüm kimliklerine ba
     2. görünür dosyalardaki tanım (import edilen dosyalar, aynı/açılan ad alanları)
     3. projede, aynı dil ailesinde o ada sahip tek bir tanım varsa o
        (TypeScript'teki axios.get, Java'daki bir get metoduna bağlanmaz; diller
-       arası bağlar yalnızca bileşen katmanının calls_api kenarlarıyla kurulur)
+       arası bağlar yalnızca bileşen katmanının calls_api kenarlarıyla kurulur).
+Kural 2 ve 3'te test dosyalarındaki tanımlar yalnızca test kodundan yapılan
+kullanımlara aday olur: üretim kodundaki request.getHeader() bir test
+sınıfının sahte getHeader metoduna bağlanmaz.
 Hiçbirine uymayanlar (print, len, console.log, dış kütüphaneler) grafa eklenmez.
 
 Başka bir nesne üzerinden yapılan çağrı (``service.create()``) çağıranın
@@ -18,6 +21,7 @@ metodunu çağırdığında aynı dosyadaki tanım yerine servisinki bulunur.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from backend.app.laast.model import (
@@ -34,6 +38,17 @@ LANGUAGE_FAMILY = {"javascript": "js", "typescript": "js", "tsx": "js"}
 
 # Nesnenin kendisini gösteren niteleyiciler: this.run() çağıranın sınıfında aranır
 SELF_QUALIFIERS = {"", "this", "self", "cls"}
+
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "testing"}
+_TEST_FILE_RE = re.compile(
+    r"(^test_.*\.py$|_test\.py$|Tests?\.(java|cs|kt)$|\.(test|spec)\.[jt]sx?$|^conftest\.py$)"
+)
+
+
+def is_test_file(file_id: str) -> bool:
+    """src/test/..., tests/..., *Test.java, test_*.py, *.spec.ts ..."""
+    *dirs, name = file_id.split("/")
+    return bool(_TEST_DIRS.intersection(dirs)) or bool(_TEST_FILE_RE.search(name))
 
 # Referans türü -> (graf ilişkisi, hedef yalnızca tür olabilir mi?)
 RELATION_FOR = {
@@ -130,6 +145,7 @@ class NameResolver:
             self.by_name[name].append(node_id)
         self.visible = _visible_files(project, module_imports)
         self.family = {m.id: LANGUAGE_FAMILY.get(m.language, m.language) for m in project.modules}
+        self.tests = {m.id for m in project.modules if is_test_file(m.id)}
 
     def resolve(self, module_id: str, name: str, types_only: bool = True,
                 exclude: str | None = None) -> list[str]:
@@ -138,16 +154,19 @@ class NameResolver:
             return [i for i in ids if (not types_only or i in self.class_ids) and i != exclude]
 
         targets = keep(self.by_file.get(module_id, {}).get(name, []))
+        from_test = module_id in self.tests
         if not targets:
             targets = keep([
                 t for other in sorted(self.visible.get(module_id, ()))
+                if from_test or other not in self.tests  # Java: src/test aynı paketi paylaşır
                 for t in self.by_file.get(other, {}).get(name, [])
             ])
         if not targets:
             family = self.family.get(module_id)
             candidates = [
                 c for c in keep(self.by_name.get(name, []))
-                if self.family.get(c.split(SYMBOL_SEP, 1)[0]) == family
+                if self.family.get(fid := c.split(SYMBOL_SEP, 1)[0]) == family
+                and (from_test or fid not in self.tests)
             ]
             if len(candidates) == 1:
                 targets = candidates
