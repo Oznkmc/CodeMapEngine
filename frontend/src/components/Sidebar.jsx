@@ -292,6 +292,135 @@ function DatabaseLinks({ model, onSelect, selectedId }) {
   );
 }
 
+function ItemButton({ model, id, onSelect, selectedId, count, countTitle, meta }) {
+  const n = model.nodes.get(id);
+  if (!n) return null;
+  const kind = KINDS[n.kind] || KINDS.unknown;
+  return (
+    <button
+      type="button"
+      className={`cm-hotspot${selectedId === id ? ' is-active' : ''}`}
+      onClick={() => onSelect(id)}
+      title={id}
+    >
+      <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>{kind.short}</span>
+      <span className="cm-hotspot-text">
+        <span className="cm-mono">{isTopLevel(n) ? n.fileName : n.qualname}</span>
+        <span className="cm-link-meta">{meta ?? (isTopLevel(n) ? n.dir || 'kök dizin' : n.fileName)}</span>
+      </span>
+      {count !== undefined && <span className="cm-hotspot-count" title={countTitle}>{count}</span>}
+    </button>
+  );
+}
+
+const fileName = (id) => id.slice(id.lastIndexOf('/') + 1);
+
+function Architecture({ model, onSelect, selectedId }) {
+  const metrics = model.metrics;
+  const arch = model.architecture;
+  if (!metrics) return null;
+  const s = metrics.summary;
+  const complex = (metrics.hotspots?.complexity || [])
+    .filter((h) => h.value > (metrics.thresholds?.complex_function ?? 10)).slice(0, 5);
+  const unstable = (metrics.packages || []).filter((p) => p.ca + p.ce > 0).slice(0, 4);
+  const stat = (label, value, title, warn = false) => (
+    <div className={`cm-metric${warn ? ' is-warn' : ''}`} title={title}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+  return (
+    <Section title="Mimari ve metrikler">
+      <dl className="cm-arch-stats">
+        {stat('Döngü', s.cycles, `${s.files_in_cycles} dosya karşılıklı bağımlılık halkasında`, s.cycles > 0)}
+        {stat('God Class', s.god_classes, 'WMC, ATFD ve TCC eşiklerinin üçünü de aşan sınıflar', s.god_classes > 0)}
+        {stat('Karmaşık fonksiyon', s.complex_functions, `Döngüsel karmaşıklığı ${metrics.thresholds?.complex_function ?? 10} üstü`)}
+        {stat('Ort. karmaşıklık', s.avg_complexity, 'Fonksiyon başına ortalama CC')}
+        {stat('Bağımlılık derinliği', s.depth, 'Döngüler tek düğüme indirgendikten sonra en uzun bağımlılık zinciri')}
+        {stat('Genişlik', s.width, 'Aynı derinlikteki en fazla dosya')}
+        {arch && stat('Kural ihlali', arch.summary.violations, 'architecture.yml kurallarına aykırı dosya bağımlılıkları',
+          arch.summary.violations > 0)}
+      </dl>
+
+      {arch && arch.violations.length > 0 && (
+        <>
+          <div className="cm-arch-sub">Kural ihlalleri</div>
+          <ul className="cm-hotspots">
+            {arch.violations.slice(0, 5).map((v) => (
+              <li key={`${v.source}|${v.target}`}>
+                <ItemButton model={model} id={v.source} onSelect={onSelect} selectedId={selectedId}
+                  meta={`${v.from_layer} → ${v.to_layer}: ${fileName(v.target)}`} count={v.links}
+                  countTitle={`${v.links} bağlantı · ${v.rule}`} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {metrics.cycles.length > 0 && (
+        <>
+          <div className="cm-arch-sub">Döngüsel bağımlılıklar</div>
+          <ul className="cm-hotspots">
+            {metrics.cycles.slice(0, 4).map((c) => (
+              <li key={c.members[0]}>
+                <ItemButton model={model} id={c.members[0]} onSelect={onSelect} selectedId={selectedId}
+                  meta={`${c.size} dosya · ${c.packages.slice(0, 2).join(', ')}${c.packages.length > 2 ? '…' : ''}`}
+                  count={c.size} countTitle={c.members.join('\n')} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {metrics.god_classes.length > 0 && (
+        <>
+          <div className="cm-arch-sub">God Class</div>
+          <ul className="cm-hotspots">
+            {metrics.god_classes.slice(0, 4).map((c) => (
+              <li key={c.id}>
+                <ItemButton model={model} id={c.id} onSelect={onSelect} selectedId={selectedId}
+                  meta={`WMC ${c.wmc} · ATFD ${c.atfd} · TCC ${c.tcc}`} count={c.wmc} countTitle="WMC" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {complex.length > 0 && (
+        <>
+          <div className="cm-arch-sub">En karmaşık fonksiyonlar</div>
+          <ul className="cm-hotspots">
+            {complex.map((h) => (
+              <li key={h.id}>
+                <ItemButton model={model} id={h.id} onSelect={onSelect} selectedId={selectedId}
+                  count={h.value} countTitle="Döngüsel karmaşıklık" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {unstable.length > 0 && (
+        <>
+          <div className="cm-arch-sub">Ana diziden en uzak paketler</div>
+          <ul className="cm-hotspots">
+            {unstable.map((p) => (
+              <li key={p.name} className="cm-hotspot" title={`Ca ${p.ca} · Ce ${p.ce} · A ${p.abstractness ?? '-'}`}>
+                <span className="cm-hotspot-text">
+                  <span className="cm-mono">{p.name || 'kök dizin'}</span>
+                  <span className="cm-link-meta">I {p.instability} · A {p.abstractness ?? '–'} · {p.files} dosya</span>
+                </span>
+                <span className="cm-hotspot-count" title="D = |A + I - 1|">{p.distance ?? '–'}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="cm-hint cm-hint-small">D: ana diziye uzaklık (|A + I − 1|); 0 ideal.</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export default function Sidebar(props) {
   const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId } = props;
   return (
@@ -312,6 +441,7 @@ export default function Sidebar(props) {
             <Summary model={model} repoLabel={repoLabel} />
             <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
+            <Architecture model={model} onSelect={onSelect} selectedId={selectedId} />
             <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} />
             <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
           </>

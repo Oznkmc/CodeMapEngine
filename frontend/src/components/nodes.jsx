@@ -49,10 +49,10 @@ function ToggleButton({ open, count, onClick }) {
 
 /** Kapalı dosya: tek kutu. */
 export function FileNode({ data }) {
-  const { info, state, symbolCount, affectedInside, focus, onToggle } = data;
+  const { info, state, risk, symbolCount, affectedInside, focus, onToggle } = data;
   const look = containerLook(info);
   return (
-    <div className={`cm-node cm-file${look.className} is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+    <div className={`cm-node cm-file${look.className} is-${state}${risk ? ` risk-${risk}` : ''}${focus ? ' is-focus' : ''}`} title={info.id}>
       <Handles />
       <span className="cm-file-icon"><look.Icon size={16} /></span>
       <div className="cm-node-text">
@@ -71,10 +71,10 @@ export function FileNode({ data }) {
 
 /** Açık dosya: sembolleri içeren çerçeve. */
 export function GroupNode({ data }) {
-  const { info, state, symbolCount, visibleCount, focus, onToggle } = data;
+  const { info, state, risk, symbolCount, visibleCount, focus, onToggle } = data;
   const look = containerLook(info);
   return (
-    <div className={`cm-group${look.className} is-${state}${focus ? ' is-focus' : ''}`}>
+    <div className={`cm-group${look.className} is-${state}${risk ? ` risk-${risk}` : ''}${focus ? ' is-focus' : ''}`}>
       <Handles />
       <div className="cm-group-header" title={info.id}>
         <span className="cm-file-icon"><look.Icon size={15} /></span>
@@ -124,10 +124,10 @@ function ColumnBody({ info }) {
 
 /** Sınıf, fonksiyon, uç nokta ya da kolon. */
 export function SymbolNode({ data }) {
-  const { info, state, focus } = data;
+  const { info, state, risk, focus } = data;
   if (info.kind === 'endpoint') {
     return (
-      <div className={`cm-node cm-symbol cm-endpoint is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+      <div className={`cm-node cm-symbol cm-endpoint is-${state}${risk ? ` risk-${risk}` : ''}${focus ? ' is-focus' : ''}`} title={info.id}>
         <Handles />
         <EndpointBody info={info} />
       </div>
@@ -135,7 +135,7 @@ export function SymbolNode({ data }) {
   }
   if (info.kind === 'column') {
     return (
-      <div className={`cm-node cm-symbol is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+      <div className={`cm-node cm-symbol is-${state}${risk ? ` risk-${risk}` : ''}${focus ? ' is-focus' : ''}`} title={info.id}>
         <Handles />
         <ColumnBody info={info} />
       </div>
@@ -144,7 +144,7 @@ export function SymbolNode({ data }) {
   const kind = KINDS[info.kind] || KINDS.unknown;
   const owner = info.qualname.includes('.') ? info.qualname.slice(0, info.qualname.lastIndexOf('.')) : '';
   return (
-    <div className={`cm-node cm-symbol is-${state}${focus ? ' is-focus' : ''}`} title={info.id}>
+    <div className={`cm-node cm-symbol is-${state}${risk ? ` risk-${risk}` : ''}${focus ? ' is-focus' : ''}`} title={info.id}>
       <Handles />
       <span className="cm-kind-badge" style={{ color: kind.color, background: kind.bg }}>
         {kind.short}

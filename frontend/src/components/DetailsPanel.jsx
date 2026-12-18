@@ -5,6 +5,17 @@ import { CloseIcon, ZapIcon } from './icons.jsx';
 
 const LIST_LIMIT = 40;
 
+const RISK_LABEL = { high: 'Yüksek', medium: 'Orta', low: 'Düşük' };
+
+function RiskBadge({ risk, score }) {
+  if (!risk) return null;
+  return (
+    <span className={`cm-risk risk-${risk}`} title={`Etki skoru ${score.toFixed(2)} · ${RISK_LABEL[risk]} risk`}>
+      {score.toFixed(2)}
+    </span>
+  );
+}
+
 function NodeLink({ model, id, onSelect, extra }) {
   const n = model.nodes.get(id);
   const kind = KINDS[n.kind] || KINDS.unknown;
@@ -20,7 +31,7 @@ function NodeLink({ model, id, onSelect, extra }) {
   );
 }
 
-function LinkList({ model, ids, onSelect, empty }) {
+function LinkList({ model, ids, onSelect, empty, extraOf }) {
   const [showAll, setShowAll] = useState(false);
   if (!ids.length) return <p className="cm-muted cm-empty-line">{empty}</p>;
   const shown = showAll ? ids : ids.slice(0, LIST_LIMIT);
@@ -28,7 +39,7 @@ function LinkList({ model, ids, onSelect, empty }) {
     <>
       <ul className="cm-links">
         {shown.map((id) => (
-          <li key={id}><NodeLink model={model} id={id} onSelect={onSelect} /></li>
+          <li key={id}><NodeLink model={model} id={id} onSelect={onSelect} extra={extraOf?.(id)} /></li>
         ))}
       </ul>
       {ids.length > shown.length && (
@@ -74,6 +85,7 @@ function Relations({ model, title, groups, inverse, onSelect }) {
 }
 
 function ImpactSummary({ model, impact, node, onSelect }) {
+  const [mode, setMode] = useState('risk');
   const byDistance = new Map();
   impact.distance.forEach((d, id) => {
     if (!byDistance.has(d)) byDistance.set(d, []);
@@ -82,6 +94,11 @@ function ImpactSummary({ model, impact, node, onSelect }) {
   const levels = Array.from(byDistance.keys()).sort((a, b) => a - b);
   const direct = byDistance.get(1)?.length || 0;
   const total = impact.distance.size;
+  const badge = (id) => <RiskBadge risk={impact.risk.get(id)} score={impact.score.get(id)} />;
+  const byScore = (a, b) => impact.score.get(b) - impact.score.get(a) || a.localeCompare(b);
+  const byRisk = ['high', 'medium', 'low'].map((r) => [
+    r, Array.from(impact.risk.keys()).filter((id) => impact.risk.get(id) === r).sort(byScore)
+  ]).filter(([, ids]) => ids.length);
   const what = {
     file: 'Bu dosyayı', class: 'Bu sınıfı', endpoint: 'Bu uç noktayı', table: 'Bu tabloyu', column: 'Bu kolonu'
   }[node.kind] || 'Bu fonksiyonu';
@@ -101,16 +118,93 @@ function ImpactSummary({ model, impact, node, onSelect }) {
           </div>
         </div>
       </div>
-      {levels.map((d) => (
+      {total > 0 && (
+        <>
+          <div className="cm-risk-row">
+            {byRisk.map(([r, ids]) => (
+              <span key={r} className={`cm-risk risk-${r}`}>{RISK_LABEL[r]} risk: {ids.length}</span>
+            ))}
+          </div>
+          <div className="cm-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={mode === 'risk'}
+              className={`cm-tab${mode === 'risk' ? ' is-active' : ''}`} onClick={() => setMode('risk')}>
+              Riske göre
+            </button>
+            <button type="button" role="tab" aria-selected={mode === 'distance'}
+              className={`cm-tab${mode === 'distance' ? ' is-active' : ''}`} onClick={() => setMode('distance')}>
+              Uzaklığa göre
+            </button>
+          </div>
+        </>
+      )}
+      {mode === 'risk' && byRisk.map(([r, ids]) => (
+        <div key={r} className="cm-rel-group">
+          <div className="cm-rel-title">
+            <span className={`cm-risk risk-${r}`}>{RISK_LABEL[r]}</span>
+            <span className="cm-muted">{ids.length}</span>
+          </div>
+          <LinkList model={model} ids={ids} onSelect={onSelect} extraOf={badge} />
+        </div>
+      ))}
+      {mode === 'distance' && levels.map((d) => (
         <div key={d} className="cm-rel-group">
           <div className="cm-rel-title">
             <span className="cm-level">{d}</span>
             {d === 1 ? 'Doğrudan etkilenenler' : `${d}. derece`}
             <span className="cm-muted">{byDistance.get(d).length}</span>
           </div>
-          <LinkList model={model} ids={byDistance.get(d).sort()} onSelect={onSelect} />
+          <LinkList model={model} ids={byDistance.get(d).sort(byScore)} onSelect={onSelect} extraOf={badge} />
         </div>
       ))}
+      {total > 0 && (
+        <p className="cm-hint cm-hint-small">
+          Skor: yol boyunca kenar ağırlıkları × λ={(model.impactModel?.decay ?? 0.85)} sönümlenmesi; en güçlü yol.
+        </p>
+      )}
+    </div>
+  );
+}
+
+const fmt = (v) => (typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(2) : String(v));
+
+function Metrics({ node, thresholds }) {
+  const m = node.metrics || {};
+  const complexLimit = thresholds?.complex_function ?? 10;
+  const god = thresholds?.god_class;
+  const items = [];
+  const add = (label, key, warn = false, title = '') => {
+    if (m[key] !== undefined) items.push({ label, value: fmt(m[key]), warn, title });
+  };
+  add('Karmaşıklık (CC)', 'complexity', m.complexity > complexLimit, 'McCabe döngüsel karmaşıklığı');
+  add('Satır (LOC)', 'loc');
+  add('Satır', 'lines');
+  add('Fan-in', 'fan_in', false, 'Bu fonksiyonu çağıran fonksiyon sayısı');
+  add('Fan-out', 'fan_out', false, 'Bu fonksiyonun çağırdığı fonksiyon sayısı');
+  add('Ca', 'ca', false, 'Afferent bağlaşım: bu dosyaya bağımlı dosya sayısı');
+  add('Ce', 'ce', false, 'Efferent bağlaşım: bu dosyanın bağımlı olduğu dosya sayısı');
+  add('Kararsızlık (I)', 'instability', false, 'Ce / (Ca + Ce)');
+  add('Aradalık', 'betweenness', false, 'Betweenness merkeziliği (dosya grafı)');
+  add('WMC', 'wmc', god && m.wmc >= god.wmc, 'Metotların karmaşıklık toplamı');
+  add('ATFD', 'atfd', god && m.atfd > god.atfd, 'Başka sınıfların verisine erişim (erişimci çağrıları)');
+  add('TCC', 'tcc', god && m.tcc !== undefined && m.tcc < god.tcc, 'Sıkı sınıf uyumu: ortak alan kullanan metot çiftleri');
+  add('Metot', 'methods');
+  add('Alan', 'fields');
+  if (!items.length && !m.signature) return null;
+  return (
+    <div className="cm-detail-block">
+      <h3>Metrikler</h3>
+      {items.length > 0 && (
+        <dl className="cm-metrics">
+          {items.map((it) => (
+            <div key={it.label} className={`cm-metric${it.warn ? ' is-warn' : ''}`} title={it.title}>
+              <dt>{it.label}</dt>
+              <dd>{it.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {m.god_class && <div className="cm-flag">God Class: WMC, ATFD ve TCC eşiklerinin üçü de aşıldı</div>}
+      {m.signature && <div className="cm-signature cm-mono">{m.signature}</div>}
     </div>
   );
 }
@@ -158,7 +252,8 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
       </header>
 
       <div className="cm-details-scroll">
-        {impact && <ImpactSummary model={model} impact={impact} node={node} onSelect={onSelect} />}
+        {impact && <ImpactSummary key={selectedId} model={model} impact={impact} node={node} onSelect={onSelect} />}
+        <Metrics node={node} thresholds={model.metrics?.thresholds} />
 
         <Relations
           model={model}

@@ -13,6 +13,13 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle })
     if (impact.distance.has(id)) return 'affected';
     return 'dim';
   };
+  const riskOf = (id) => (impact ? impact.risk.get(id) || null : null);
+  // Dosya / grup: içindeki en yüksek risk
+  const RANK = { high: 3, medium: 2, low: 1 };
+  const maxRisk = (ids) => ids.reduce((best, id) => {
+    const r = riskOf(id);
+    return r && (!best || RANK[r] > RANK[best]) ? r : best;
+  }, null);
 
   const nodes = [];
   view.items.forEach((item) => {
@@ -32,7 +39,8 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle })
         type: 'file',
         position: { x: pos.x, y: pos.y },
         style: { width: pos.width, height: pos.height },
-        data: { ...common, state, symbolCount: item.symbolCount, affectedInside }
+        data: { ...common, state, symbolCount: item.symbolCount, affectedInside,
+          risk: riskOf(item.id) || (impact ? maxRisk(symbols) : null) }
       });
       return;
     }
@@ -45,6 +53,7 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle })
       data: {
         ...common,
         state: stateOf(item.id),
+        risk: riskOf(item.id) || (impact ? maxRisk(model.files.get(item.id)) : null),
         symbolCount: item.symbolCount,
         visibleCount: item.children.length
       }
@@ -62,7 +71,8 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle })
         data: {
           info: model.nodes.get(childId),
           focus: model.focusIds.has(childId),
-          state: stateOf(childId)
+          state: stateOf(childId),
+          risk: riskOf(childId)
         }
       });
     });

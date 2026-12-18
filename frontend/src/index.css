@@ -401,3 +401,47 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
   .cm-app, .cm-app.has-details { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .cm-sidebar { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--border); }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Faz 5: risk sınıfları, metrikler, mimari                          */
+/* ------------------------------------------------------------------ */
+:root {
+  --risk-high: #d92d20;
+  --risk-medium: #dc6803;
+  --risk-low: #ca8a04;
+}
+.cm-node.is-affected.risk-medium { border-color: var(--risk-medium); background: #fffaeb; box-shadow: 0 0 0 3px rgba(220, 104, 3, 0.2); }
+.cm-node.is-affected.risk-low { border-color: #eab308; background: #fefce8; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.18); }
+.cm-group.is-affected.risk-medium { border-color: var(--risk-medium); }
+.cm-group.is-affected.risk-low { border-color: #eab308; }
+
+.cm-risk {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 7px; font-size: 11px; font-weight: 600;
+  border-radius: 99px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cm-risk.risk-high { color: #912018; background: #fee4e2; }
+.cm-risk.risk-medium { color: #93370d; background: #fef0c7; }
+.cm-risk.risk-low { color: #854a0e; background: #fef9c3; }
+.cm-risk-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 2px; }
+.cm-tabs { display: flex; gap: 4px; margin: 12px 0 4px; padding: 3px; background: var(--hover); border-radius: 8px; }
+.cm-tab {
+  flex: 1; padding: 4px 6px; font-size: 12px; font-weight: 500; color: var(--muted);
+  background: transparent; border: 0; border-radius: 6px;
+}
+.cm-tab.is-active { color: var(--text); background: var(--panel); box-shadow: var(--shadow-sm); }
+
+.cm-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.cm-metric { padding: 7px 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.cm-metric dt { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-metric dd { margin: 1px 0 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cm-metric.is-warn { border-color: #fecdca; background: #fff6f5; }
+.cm-metric.is-warn dd { color: var(--risk-high); }
+.cm-signature { margin: 8px 0 0; padding: 6px 8px; font-size: 11.5px; color: var(--text-2); background: var(--bg); border-radius: 6px; overflow-wrap: anywhere; }
+.cm-flag {
+  display: inline-block; margin: 8px 0 0; padding: 3px 8px; font-size: 11.5px; font-weight: 600;
+  color: #912018; background: #fee4e2; border-radius: 6px;
+}
+
+.cm-arch-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.cm-arch-sub { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.cm-cycle-files { padding-left: 8px; }

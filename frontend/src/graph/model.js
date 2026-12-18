@@ -43,7 +43,28 @@ export function parentSymbolOf(id) {
   return dot > sep ? id.slice(0, dot) : null;
 }
 
+// Sunucunun düğüm özniteliklerinden detay panelinde gösterilen metrikler
+const METRIC_KEYS = [
+  'complexity', 'loc', 'line', 'end_line', 'signature', 'fan_in', 'fan_out',
+  'ca', 'ce', 'instability', 'betweenness', 'lines',
+  'wmc', 'atfd', 'tcc', 'god_class', 'abstract', 'methods', 'fields'
+];
+
+function metricsOf(attrs) {
+  const result = {};
+  METRIC_KEYS.forEach((k) => {
+    if (attrs[k] !== undefined && attrs[k] !== null) result[k] = attrs[k];
+  });
+  return result;
+}
+
 function describe(id, attrs = {}) {
+  const node = describeNode(id, attrs);
+  node.metrics = metricsOf(attrs);
+  return node;
+}
+
+function describeNode(id, attrs) {
   const type = attrs.node_type;
   const file = fileOf(id);
   const isFile = file === id;
@@ -157,6 +178,9 @@ export function buildModel(data) {
     focusIds: new Set((data.focus_nodes || []).map(String)),
     api: data.api || null,
     database: data.database || null,
+    metrics: data.metrics || null,
+    architecture: data.architecture || null,
+    impactModel: data.impact_model || null,
     stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
     hotspots
   };
