@@ -40,6 +40,10 @@ class JavaScriptAdapter(LanguageAdapter):
         "function_declaration", "method_definition", "arrow_function", "function_expression",
         "method_signature", "abstract_method_signature",
     })
+    branch_types = frozenset({
+        "if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
+        "catch_clause", "ternary_expression", "switch_case",
+    })
     call_types = frozenset({"call_expression"})
     new_types = frozenset({"new_expression"})
     inherit_types = frozenset({"class_heritage"})
@@ -93,6 +97,7 @@ class JavaScriptAdapter(LanguageAdapter):
             result.append(LParameter(
                 name=ctx.text(name_node),
                 type_names=self.type_names(child.child_by_field_name("type"), ctx),
+                type_text=ctx.text(child.child_by_field_name("type")).lstrip(":").strip(),
             ))
         return result
 

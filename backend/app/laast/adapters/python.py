@@ -24,12 +24,20 @@ from backend.app.laast.model import (
     TypeKind,
 )
 
+# Bu sınıflardan türeyenler soyut sayılır (paket soyutluğu metriği için)
+ABSTRACT_BASES = {"ABC", "Protocol"}
+
 
 class PythonAdapter(LanguageAdapter):
     language = "python"
 
     type_kinds = {"class_definition": TypeKind.CLASS}
     function_types = frozenset({"function_definition"})
+    branch_types = frozenset({
+        "if_statement", "elif_clause", "for_statement", "while_statement", "except_clause",
+        "conditional_expression", "for_in_clause", "if_clause", "case_clause",
+    })
+    boolean_operators = frozenset({"and", "or"})
     call_types = frozenset({"call"})
     type_ref_types = frozenset({"type"})  # x: User, -> List[Order]
     field_types = frozenset({"expression_statement"})  # sınıf gövdesinde  x: int = 0
@@ -56,6 +64,10 @@ class PythonAdapter(LanguageAdapter):
                     ltype.references.append(
                         LReference(kind=RefKind.INHERIT, name=name, line=child.start_point[0] + 1)
                     )
+                    if name in ABSTRACT_BASES:
+                        ltype.abstract = True
+            elif child.type == "keyword_argument" and "ABCMeta" in ctx.text(child):
+                ltype.abstract = True
 
     def annotations(self, node: Node, ctx: FileContext) -> list[LAnnotation]:
         parent = node.parent
@@ -92,6 +104,7 @@ class PythonAdapter(LanguageAdapter):
             result.append(LParameter(
                 name=ctx.text(name_node),
                 type_names=self.type_names(child.child_by_field_name("type"), ctx),
+                type_text=ctx.text(child.child_by_field_name("type")).lstrip(":").strip(),
             ))
         return result
 

@@ -130,3 +130,106 @@ class GitFetcher:
             shutil.rmtree(path, onexc=make_writable_and_retry)
         else:
             shutil.rmtree(path, onerror=make_writable_and_retry)
+
+
+# Dal, etiket, SHA, HEAD~2 ya da pull/<n>/head.
+# Seçenek gibi görünen ("-...") ya da ".." içeren adlar reddedilir.
+_REF_RE = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/+~^-]{1,200}$")
+HISTORY_TIMEOUT_S = 300
+
+
+class RefNotFoundError(ValueError):
+    """Verilen dal / commit / PR repoda bulunamadı."""
+
+
+class HistoryRepo:
+    """Değişiklik analizi için geçmişiyle klonlanmış repo.
+
+    Dosya içerikleri (blob) indirilmez (``--filter=blob:none``); ``git diff``
+    ve commit çıkarma gerektiğinde yalnızca ilgili dosyalar indirilir.
+    ``with HistoryRepo(url) as repo: ...`` biçiminde kullanılır; çıkışta silinir.
+    """
+
+    def __init__(self, repo_url: str) -> None:
+        self.url = GitFetcher.normalize_url(repo_url)
+        self.path = tempfile.mkdtemp(prefix="codemap_history_")
+        self._worktrees: list[str] = []
+        kwargs = {}
+        if sys.platform != "win32":
+            kwargs["kill_after_timeout"] = HISTORY_TIMEOUT_S
+        try:
+            self.repo = Repo.clone_from(self.url, self.path, no_checkout=True,
+                                        multi_options=["--filter=blob:none"], env=_GIT_ENV, **kwargs)
+        except GitCommandError as e:
+            GitFetcher.cleanup(self.path)
+            raise CloneError(
+                "Repo indirilemedi. Adresin doğru ve reponun herkese açık olduğundan emin olun."
+            ) from e
+        except Exception:
+            GitFetcher.cleanup(self.path)
+            raise
+
+    def __enter__(self) -> "HistoryRepo":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+    def _git(self, *args: str) -> str:
+        return self.repo.git.execute(["git", *args], env=_GIT_ENV)
+
+    def _rev_parse(self, ref: str) -> str | None:
+        try:
+            sha = self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+        except GitCommandError:
+            return None
+        return sha if _SHA_RE.match(sha) else None
+
+    def resolve(self, ref: str) -> str:
+        """Dal adı, etiket, (kısa) SHA ya da ``pull/12/head`` -> tam SHA."""
+        ref = (ref or "").strip()
+        if not _REF_RE.match(ref):
+            raise RefNotFoundError(f"Geçersiz dal / commit adı: {ref!r}")
+        for candidate in (ref, f"origin/{ref}"):
+            sha = self._rev_parse(candidate)
+            if sha:
+                return sha
+        try:  # PR başı ya da varsayılan dal dışında bir ref: sunucudan iste
+            self._git("fetch", "--quiet", "--filter=blob:none", "origin", ref)
+        except GitCommandError as e:
+            raise RefNotFoundError(f"'{ref}' repoda bulunamadı.") from e
+        sha = self._rev_parse("FETCH_HEAD")
+        if not sha:
+            raise RefNotFoundError(f"'{ref}' repoda bulunamadı.")
+        return sha
+
+    def head(self) -> str:
+        return self.resolve("HEAD")
+
+    def pull_request(self, number: int) -> tuple[str, str]:
+        """PR'ın (taban, baş) commit'leri: taban, varsayılan dalla ortak ata."""
+        head = self.resolve(f"pull/{int(number)}/head")
+        base = self._git("merge-base", self.head(), head).strip()
+        if not _SHA_RE.match(base):
+            raise RefNotFoundError(f"#{number} için ortak ata bulunamadı.")
+        return base, head
+
+    def diff(self, base: str, head: str) -> str:
+        """``git diff -U0``: yalnızca değişen satırlar, yeniden adlandırmalar dahil."""
+        return self._git("diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, head)
+
+    def checkout(self, sha: str) -> str:
+        """Commit'i ayrı bir klasöre çıkarır (git worktree); yolu döndürür."""
+        if not _SHA_RE.match(sha):
+            raise RefNotFoundError(f"Geçersiz commit: {sha!r}")
+        target = tempfile.mkdtemp(prefix="codemap_commit_")
+        os.rmdir(target)  # worktree boş olmayan / var olan klasöre eklenmez
+        self._git("worktree", "add", "--detach", "--quiet", target, sha)
+        self._worktrees.append(target)
+        return target
+
+    def close(self) -> None:
+        for target in self._worktrees:
+            GitFetcher.cleanup(target)
+        self._worktrees.clear()
+        GitFetcher.cleanup(self.path)

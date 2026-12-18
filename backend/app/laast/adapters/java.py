@@ -31,6 +31,10 @@ class JavaAdapter(LanguageAdapter):
         "method_declaration", "constructor_declaration", "compact_constructor_declaration",
     })
     constructor_types = frozenset({"constructor_declaration", "compact_constructor_declaration"})
+    branch_types = frozenset({
+        "if_statement", "for_statement", "enhanced_for_statement", "while_statement", "do_statement",
+        "catch_clause", "ternary_expression", "switch_label", "switch_rule",
+    })
     call_types = frozenset({"method_invocation"})
     new_types = frozenset({"object_creation_expression"})
     # class A extends B implements C  /  interface I extends J
@@ -81,7 +85,8 @@ class JavaAdapter(LanguageAdapter):
                     None,
                 )
                 result.append(LParameter(name=ctx.text(name_node),
-                                         type_names=self.type_names(type_node, ctx)))
+                                         type_names=self.type_names(type_node, ctx),
+                                         type_text=ctx.text(type_node)))
         return result
 
     def fields(self, node: Node, ctx: FileContext) -> list[LField]:

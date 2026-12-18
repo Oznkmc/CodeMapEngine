@@ -43,6 +43,10 @@ class GraphBuilder:
             attrs = {k: v for k, v in column.items() if k != "id"}
             self.graph.add_node(column["id"], node_type="column", **attrs)
 
+        for node_id, attrs in parsed_data.get("attributes", {}).items():
+            if node_id in self.graph:
+                self.graph.nodes[node_id].update(attrs)
+
         for node_id, names in parsed_data.get("annotations", {}).items():
             if node_id in self.graph:
                 self.graph.nodes[node_id]["annotations"] = names

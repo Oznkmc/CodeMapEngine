@@ -108,6 +108,7 @@ class LImport:
 class LParameter:
     name: str
     type_names: list[str] = field(default_factory=list)
+    type_text: str = ""  # yazıldığı gibi tür: "int", "List<Order>", "str | None"
 
 
 @dataclass(kw_only=True)
@@ -163,6 +164,8 @@ class LFunction(_Container):
     location: Location
     parameters: list[LParameter] = field(default_factory=list)
     annotations: list[LAnnotation] = field(default_factory=list)
+    # McCabe çevrimsel karmaşıklığı: 1 + karar noktası (if, döngü, catch, case, &&, ||, ?:)
+    complexity: int = 1
 
 
 @dataclass(kw_only=True)
@@ -173,6 +176,7 @@ class LType(_Container):
     location: Location
     fields: list[LField] = field(default_factory=list)
     annotations: list[LAnnotation] = field(default_factory=list)
+    abstract: bool = False  # arayüz ya da abstract sınıf
 
 
 @dataclass(kw_only=True)

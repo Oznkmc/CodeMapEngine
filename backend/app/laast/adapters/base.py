@@ -116,6 +116,9 @@ class LanguageAdapter:
     field_types: frozenset[str] = frozenset()
     # Değişkene değer atayan düğümler (sql = "SELECT ..."): sabit olarak saklanır
     constant_types: frozenset[str] = frozenset()
+    # Çevrimsel karmaşıklık: karar noktası olan düğüm tipleri ve mantıksal işleç belirteçleri
+    branch_types: frozenset[str] = frozenset()
+    boolean_operators: frozenset[str] = frozenset({"&&", "||", "??"})
 
     #: Saklanan sabit metinlerin üst sınırı (bellek)
     MAX_CONSTANT_LENGTH = 4000
@@ -181,17 +184,28 @@ class LanguageAdapter:
             return scope
 
         type_id, qualname = self._symbol_id(ctx, scope, ctx.text(name_node))
+        kind = self.type_kinds[node.type]
         ltype = LType(
             id=type_id,
             name=ctx.text(name_node),
             qualname=qualname,
-            kind=self.type_kinds[node.type],
+            kind=kind,
             location=location(node),
             annotations=self.annotations(node, ctx),
+            abstract=kind == TypeKind.INTERFACE or self.is_abstract(node, ctx),
         )
         scope.container.types.append(ltype)
         self.on_type(node, ctx, ltype)
         return Scope(container=ltype, qualname=qualname)
+
+    def is_abstract(self, node: Node, ctx: FileContext) -> bool:
+        """abstract class (Java, C#, TS); Python'da ABC'den türeyen sınıflar adaptörde."""
+        if node.type.startswith("abstract_"):
+            return True
+        return any(
+            child.type in {"modifiers", "modifier"} and "abstract" in ctx.text(child).split()
+            for child in node.children
+        )
 
     def on_type(self, node: Node, ctx: FileContext, ltype: LType) -> None:
         """Tür oluşturulduktan sonra dile özgü ek bilgiler (ör. record alanları)."""
@@ -214,6 +228,7 @@ class LanguageAdapter:
             location=location(node),
             parameters=self.parameters(node, ctx),
             annotations=self.annotations(node, ctx),
+            complexity=self.complexity(node),
         )
         scope.container.functions.append(func)
         return_type = self.return_type_node(node)
@@ -223,6 +238,27 @@ class LanguageAdapter:
                     kind=RefKind.TYPE_USE, name=type_name, line=return_type.start_point[0] + 1
                 ))
         return Scope(container=func, qualname=qualname)
+
+    def complexity(self, node: Node) -> int:
+        """1 + karar noktası sayısı. İç içe tanımlanan adlı fonksiyonlar ve
+        sınıflar kendi karmaşıklıklarını taşır; isimsiz lambda / callback'ler
+        çevreleyen fonksiyona sayılır."""
+        total = 1
+        stack = list(node.children)
+        while stack:
+            current = stack.pop()
+            if current.type in self.type_kinds:
+                continue
+            if current.type in self.function_types and self.function_name_node(current) is not None:
+                continue
+            if current.type in self.branch_types:
+                # switch'teki default bir karar noktası değildir
+                if not (current.child_count and current.children[0].type == "default"):
+                    total += 1
+            elif not current.is_named and current.type in self.boolean_operators:
+                total += 1
+            stack.extend(current.children)
+        return total
 
     def function_kind(self, node: Node, name: str, scope: Scope) -> FunctionKind:
         if node.type in self.constructor_types or name in {"constructor", "__init__"}:

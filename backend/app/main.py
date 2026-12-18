@@ -6,10 +6,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.app.code_parser import CodeParser
-from backend.app.git_fetcher import CloneError, GitFetcher, InvalidRepoUrlError
+from backend.app.git_fetcher import CloneError, GitFetcher, HistoryRepo, InvalidRepoUrlError, RefNotFoundError
 from backend.app.graph import queries
 from backend.app.graph.builder import GraphBuilder, NodeNotFoundError
 from backend.app.graph.store import GraphStore, SnapshotNotFoundError, create_store
+from backend.app.impact.changes import impact_report, parse_unified_diff
+from backend.app.impact.cig import IMPACT_MODEL
+from backend.app.metrics import compute_metrics, file_graph
+from backend.app.metrics.architecture import ArchitectureError, drift, parse_architecture, violations
+
+# Kayıtlı snapshot'ın biçimi. Yeni öznitelikler eklendiğinde artırılır; eski
+# biçimdeki snapshot'lar önbellekten okunmaz, yeniden analiz edilir.
+#   2: satır aralığı, karmaşıklık, imza (Faz 5)
+ANALYSIS_VERSION = 2
+MAX_VIOLATIONS_IN_ANALYSIS = 200
 
 # Graf deposu: NEO4J_URI verilmişse Neo4j, değilse bellek. İlk istekte kurulur.
 _store: GraphStore | None = None
@@ -79,6 +89,21 @@ class QueryRequest(BaseModel):
     params: dict[str, str] = {}
 
 
+class ImpactRequest(BaseModel):
+    repo_url: str
+    base: str = ""          # dal, etiket, SHA ya da HEAD~3
+    head: str = ""          # boşsa varsayılan dalın son commit'i
+    pr: int | None = None   # verilirse base/head PR'dan alınır
+    limit: int = 200        # raporda en fazla bu kadar etkilenen düğüm
+
+
+class ViolationsRequest(BaseModel):
+    repo_url: str
+    commit_sha: str = ""
+    compare: str = ""       # verilirse bu commit'e göre sapma da hesaplanır
+    rules: str = ""         # architecture.yml metni; boşsa repodakini kullanır
+
+
 # ==========================================
 # API UÇ NOKTALARI (Endpoints)
 # ==========================================
@@ -89,6 +114,40 @@ def health_check():
             "store": get_store().kind}
 
 
+def build_graph(dir_path: str) -> tuple[GraphBuilder, dict]:
+    """Klasörü ayrıştırıp grafı ve saklanacak ek bilgileri üretir."""
+    parsed_data, relationships = CodeParser().parse_directory(dir_path)
+    builder = GraphBuilder()
+    builder.add_parsed_data(parsed_data)
+    for rel in relationships:
+        builder.add_relationship(rel["source"], rel["target"], rel["relation_type"])
+    meta = {
+        "version": ANALYSIS_VERSION,
+        "api": parsed_data.get("api", {}),
+        "database": parsed_data.get("database", {}),
+        "architecture": parsed_data.get("architecture"),
+    }
+    return builder, meta
+
+
+def _cached(store: GraphStore, repo: str, sha: str | None, refresh: bool):
+    if not sha or refresh:
+        return None
+    loaded = store.load(repo, sha)
+    if loaded is None or loaded[1].get("version") != ANALYSIS_VERSION:
+        return None  # eski biçim: yeniden analiz edilir (ve üzerine yazılır)
+    return loaded
+
+
+def _save(store: GraphStore, repo: str, sha: str | None, builder: GraphBuilder, meta: dict) -> None:
+    if not sha:
+        return
+    try:
+        store.save(repo, sha, builder.graph, meta)
+    except Exception:  # depo yazılamasa da analiz sonucu kullanıcıya dönsün
+        traceback.print_exc()
+
+
 def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dict]:
     """Reponun grafı: aynı commit daha önce analiz edildiyse depodan, değilse
     indirip ayrıştırarak (ve depoya kaydederek)."""
@@ -97,7 +156,7 @@ def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dic
     sha = GitFetcher.remote_head(repo_url)
 
     builder = GraphBuilder()
-    loaded = store.load(repo, sha) if sha and not refresh else None
+    loaded = _cached(store, repo, sha, refresh)
     if loaded is not None:
         builder.graph, meta = loaded
         return builder, meta, {"repo": repo, "commit_sha": sha, "cached": True, "store": store.kind}
@@ -105,26 +164,56 @@ def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dic
     repo_path = GitFetcher.clone_repository(repo_url)
     try:
         sha = GitFetcher.commit_of(repo_path) or sha
-        parsed_data, relationships = CodeParser().parse_directory(repo_path)
+        builder, meta = build_graph(repo_path)
     finally:
         GitFetcher.cleanup(repo_path)  # klonlanan repo artık gerekmiyor; diskte birikmesin
-
-    builder.add_parsed_data(parsed_data)
-    for rel in relationships:
-        builder.add_relationship(rel["source"], rel["target"], rel["relation_type"])
-    meta = {"api": parsed_data.get("api", {}), "database": parsed_data.get("database", {})}
-    if sha:
-        try:
-            store.save(repo, sha, builder.graph, meta)
-        except Exception:  # depo yazılamasa da analiz sonucu kullanıcıya dönsün
-            traceback.print_exc()
+    _save(store, repo, sha, builder, meta)
     return builder, meta, {"repo": repo, "commit_sha": sha, "cached": False, "store": store.kind}
+
+
+def _analyze_commit(history: HistoryRepo, repo: str, sha: str) -> tuple[GraphBuilder, dict, bool]:
+    """Belirli bir commit'in grafı (önbellekten ya da commit çıkarılıp ayrıştırılarak)."""
+    store = get_store()
+    loaded = _cached(store, repo, sha, refresh=False)
+    if loaded is not None:
+        builder = GraphBuilder()
+        builder.graph, meta = loaded
+        return builder, meta, True
+    path = history.checkout(sha)
+    try:
+        builder, meta = build_graph(path)
+    finally:
+        GitFetcher.cleanup(path)
+    _save(store, repo, sha, builder, meta)
+    return builder, meta, False
+
+
+def _architecture(graph, rules: str | None, deps=None) -> dict | None:
+    """Kurallar varsa ihlaller; kurallar geçersizse hata mesajı."""
+    if not rules:
+        return None
+    try:
+        return violations(graph, parse_architecture(rules), deps)
+    except ArchitectureError as e:
+        return {"error": str(e)}
+
+
+def analysis_extras(graph, meta: dict) -> tuple[dict, dict, dict | None]:
+    """Metrikler (düğüm başına değerler ayrı), mimari ihlaller."""
+    metrics = compute_metrics(graph)
+    per_node = metrics.pop("nodes")
+    architecture = _architecture(graph, meta.get("architecture"))
+    if architecture and "violations" in architecture:
+        architecture["truncated"] = len(architecture["violations"]) > MAX_VIOLATIONS_IN_ANALYSIS
+        architecture["violations"] = architecture["violations"][:MAX_VIOLATIONS_IN_ANALYSIS]
+    return metrics, per_node, architecture
 
 
 @app.post("/api/analyze")
 def analyze_impact(request: AnalyzeRequest):
     try:
         builder, meta, snapshot = _analyze_repo(request.repo_url, request.refresh)
+        metrics, per_node, architecture = analysis_extras(builder.graph, meta)
 
         # Kullanıcı bir düğüm hedeflediyse budama yap
         focus_nodes = []
@@ -136,9 +225,12 @@ def analyze_impact(request: AnalyzeRequest):
         return {
             "message": "Repo başarıyla analiz edildi!",
             "focus_nodes": focus_nodes,
-            "graph_data": builder.get_graph_summary(),
+            "graph_data": _with_metrics(builder.get_graph_summary(), per_node),
             "api": meta.get("api", {}),
             "database": meta.get("database", {}),
+            "metrics": metrics,
+            "architecture": architecture,
+            "impact_model": IMPACT_MODEL,
             "snapshot": snapshot,
         }
     except InvalidRepoUrlError as e:
@@ -150,6 +242,13 @@ def analyze_impact(request: AnalyzeRequest):
     except Exception:
         traceback.print_exc()  # Hatayı tüm detaylarıyla terminale yazar
         raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.") from None
+
+
+def _with_metrics(summary: dict, per_node: dict) -> dict:
+    """Düğüm başına metrikleri (Ca, Ce, WMC, fan-in ...) düğüm özniteliklerine ekler."""
+    summary["node_list"] = [(n, {**a, **per_node[n]}) if n in per_node else (n, a)
+                            for n, a in summary["node_list"]]
+    return summary
 
 
 def _repo_key(repo_url: str) -> str:
@@ -203,3 +302,94 @@ def diff_snapshots(repo_url: str, old: str, new: str = ""):
         raise HTTPException(status_code=404, detail=str(e)) from e
     return {"repo": repo, "old": old_sha, "new": new_sha,
             "summary": {k: len(v) for k, v in diff.items()}, **diff}
+
+
+def _load_snapshot(repo_url: str, commit: str):
+    repo = _repo_key(repo_url)
+    store = get_store()
+    try:
+        sha = store.resolve_sha(repo, commit)
+        loaded = store.load(repo, sha)
+    except SnapshotNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    if loaded is None:
+        raise HTTPException(status_code=404, detail=str(SnapshotNotFoundError(repo, sha)))
+    if loaded[1].get("version") != ANALYSIS_VERSION:
+        raise HTTPException(status_code=409, detail=(
+            "Bu analiz eski bir sürümle yapılmış; metrikler için reponun analizini yenileyin."))
+    return repo, sha, loaded[0], loaded[1]
+
+
+@app.get("/api/metrics")
+def get_metrics(repo_url: str, commit_sha: str = "", include_nodes: bool = False):
+    """Mimari metrikler: modül kuplajı, graf derinliği / genişliği, döngüler, God Class."""
+    repo, sha, graph, _ = _load_snapshot(repo_url, commit_sha)
+    metrics = compute_metrics(graph)
+    if not include_nodes:
+        metrics.pop("nodes")
+    return {"repo": repo, "commit_sha": sha, **metrics}
+
+
+def _violations(request: ViolationsRequest):
+    repo, sha, graph, meta = _load_snapshot(request.repo_url, request.commit_sha)
+    rules = request.rules or meta.get("architecture")
+    if not rules:
+        raise HTTPException(status_code=404, detail=(
+            "Repoda architecture.yml yok. Kuralları 'rules' alanında gönderebilirsiniz."))
+    try:
+        arch = parse_architecture(rules)
+    except ArchitectureError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    result = {"repo": repo, "commit_sha": sha, **violations(graph, arch, file_graph(graph))}
+    if request.compare:
+        _, old_sha, old_graph, _ = _load_snapshot(request.repo_url, request.compare)
+        result["compare"] = old_sha
+        result["drift"] = drift(violations(old_graph, arch), result)
+    return result
+
+
+@app.get("/api/violations")
+def get_violations(repo_url: str, commit_sha: str = "", compare: str = ""):
+    """Reponun architecture.yml kurallarına göre ihlaller (ve compare verilirse sapma)."""
+    return _violations(ViolationsRequest(repo_url=repo_url, commit_sha=commit_sha, compare=compare))
+
+
+@app.post("/api/violations")
+def post_violations(request: ViolationsRequest):
+    """Kuralları istekle göndererek ihlaller."""
+    return _violations(request)
+
+
+@app.post("/api/impact")
+def change_impact(request: ImpactRequest):
+    """İki commit (ya da bir PR) arasındaki değişikliğin ağırlıklı etki raporu."""
+    repo = _repo_key(request.repo_url)
+    if request.pr is None and not request.base.strip():
+        raise HTTPException(status_code=400, detail="'base' (dal / commit) ya da 'pr' verilmeli.")
+    try:
+        with HistoryRepo(request.repo_url) as history:
+            if request.pr is not None:
+                base, head = history.pull_request(request.pr)
+            else:
+                base = history.resolve(request.base)
+                head = history.resolve(request.head or "HEAD")
+            old, old_meta, old_cached = _analyze_commit(history, repo, base)
+            new, new_meta, new_cached = _analyze_commit(history, repo, head)
+            diff_text = history.diff(base, head)
+    except InvalidRepoUrlError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RefNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except CloneError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+    report = impact_report(parse_unified_diff(diff_text), old.graph, new.graph,
+                           limit=max(1, min(request.limit, 2000)))
+    rules = new_meta.get("architecture") or old_meta.get("architecture")
+    architecture = None
+    if rules:
+        before, after = _architecture(old.graph, rules), _architecture(new.graph, rules)
+        architecture = after if "error" in after else drift(before, after)
+    return {"repo": repo, "base": base, "head": head, "pr": request.pr,
+            "cached": {"base": old_cached, "head": new_cached},
+            **report, "architecture_drift": architecture}

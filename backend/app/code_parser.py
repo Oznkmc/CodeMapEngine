@@ -22,14 +22,30 @@ Kullanım:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from backend.app.components import detect_components, graph_parts
 from backend.app.database import detect_schema
 from backend.app.database import graph_parts as schema_graph_parts
 from backend.app.laast.builder import ProjectBuilder
 from backend.app.laast.linker import link, short_name
 from backend.app.laast.model import SYMBOL_SEP, LProject, iter_symbols
+from backend.app.metrics.architecture import ARCHITECTURE_FILES
+from backend.app.metrics.symbols import symbol_attributes
 
 __all__ = ["SYMBOL_SEP", "CodeParser", "short_name"]
+
+
+MAX_ARCHITECTURE_SIZE = 100_000
+
+
+def read_architecture(dir_path: str) -> str | None:
+    """Reponun kökündeki hedef mimari tanımı (architecture.yml)."""
+    for name in ARCHITECTURE_FILES:
+        path = Path(dir_path, name)
+        if path.is_file() and path.stat().st_size <= MAX_ARCHITECTURE_SIZE:
+            return path.read_text(encoding="utf-8", errors="replace")
+    return None
 
 
 class CodeParser:
@@ -47,6 +63,8 @@ class CodeParser:
                     "endpoints": [{"id", "method", "path", "framework"}, ...],
                     "roles": {kimlik: "entity"},
                     "annotations": {kimlik: ["PreAuthorize", "GetMapping", ...]},
+                    "attributes": {kimlik: {"line", "end_line", "complexity", ...}},
+                    "architecture": reponun architecture.yml metni (yoksa yok),
                     "tables": [...], "columns": [...],
                     "api": uç nokta / istemci çağrısı özeti,
                     "database": tablo / kolon / erişim özeti}
@@ -66,6 +84,10 @@ class CodeParser:
             if symbol.annotations
         }
         parsed_data["api"] = components.summary()
+        parsed_data["attributes"] = symbol_attributes(project)
+        architecture = read_architecture(dir_path)
+        if architecture is not None:
+            parsed_data["architecture"] = architecture
 
         schema = detect_schema(project)
         table_nodes, column_nodes, db_edges = schema_graph_parts(schema)

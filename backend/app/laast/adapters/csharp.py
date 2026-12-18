@@ -26,6 +26,10 @@ class CSharpAdapter(LanguageAdapter):
     }
     function_types = frozenset({"method_declaration", "constructor_declaration", "local_function_statement"})
     constructor_types = frozenset({"constructor_declaration"})
+    branch_types = frozenset({
+        "if_statement", "for_statement", "foreach_statement", "while_statement", "do_statement",
+        "catch_clause", "conditional_expression", "switch_section", "switch_expression_arm",
+    })
     call_types = frozenset({"invocation_expression"})
     new_types = frozenset({"object_creation_expression"})
     inherit_types = frozenset({"base_list"})
@@ -61,6 +65,7 @@ class CSharpAdapter(LanguageAdapter):
             LParameter(
                 name=ctx.text(p.child_by_field_name("name")),
                 type_names=self.type_names(p.child_by_field_name("type"), ctx),
+                type_text=ctx.text(p.child_by_field_name("type")),
             )
             for p in params_node.named_children
             if p.type == "parameter"
