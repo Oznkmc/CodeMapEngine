@@ -34,6 +34,7 @@ GOD_CLASS = {"wmc": 47, "atfd": 5, "tcc": 1 / 3}
 COMPLEX_FUNCTION = 10          # McCabe: 10 üstü "karmaşık"
 BETWEENNESS_SAMPLE = 400       # bundan büyük graflarda aracılık örneklemeyle hesaplanır
 TOP = 10
+MAX_MEMBERS = 30  # raporda bir döngü / kümenin en fazla bu kadar üyesi listelenir
 
 _ACCESSOR_PREFIXES = ("get", "set", "is", "has")
 
@@ -127,7 +128,7 @@ def cycles(deps: nx.DiGraph) -> list[dict]:
     for component in nx.strongly_connected_components(deps):
         if len(component) > 1:
             members = sorted(component)
-            result.append({"size": len(members), "members": members[:30],
+            result.append({"size": len(members), "members": members[:MAX_MEMBERS],
                            "packages": sorted({package_of(m) for m in members})[:10]})
     result.sort(key=lambda c: (-c["size"], c["members"][0]))
     return result
@@ -200,6 +201,89 @@ def _top(items: dict[str, float | int], n: int = TOP) -> list[dict]:
     return [{"id": k, "value": round(v, 4) if isinstance(v, float) else v} for v, k in ranked[:n]]
 
 
+def _module_name(members: list[str]) -> str:
+    """Kümenin adı: üyelerin ortak klasörü; yoksa en kalabalık üst klasör ve "+n".
+
+    Uzun yollar kısaltılır: ``ts-common/src/main/java/edu/fudan/common`` ->
+    ``ts-common/…/common``.
+    """
+    dirs = [posixpath.dirname(m) for m in members]
+    common = posixpath.commonpath(dirs) if all(dirs) else ""
+    if common:
+        parts = common.split("/")
+        return common if len(parts) <= 3 else f"{parts[0]}/…/{parts[-1]}"
+    counts: dict[str, int] = defaultdict(int)
+    for d in dirs:
+        counts[d.split("/")[0] if d else "kök dizin"] += 1
+    top = max(sorted(counts), key=lambda k: counts[k])
+    return f"{top} +{len(counts) - 1}" if len(counts) > 1 else top
+
+
+def modules(deps: nx.DiGraph, resolution: float = 1.0) -> tuple[list[dict], dict[str, int], float]:
+    """Louvain topluluk tespitiyle otomatik modül kümeleri.
+
+    Dosya bağımlılık grafı yönsüz ve ağırlıklı (bağlantı sayısı) ele alınır;
+    birbirine yoğun bağlı dosyalar aynı kümeye düşer. Klasör yapısından
+    bağımsızdır: klasörün söylediği ile kodun gerçekte nasıl kümelendiği
+    karşılaştırılabilir. Tohum sabit (0): aynı graf hep aynı kümeleri verir.
+
+    Dönüş: (kümeler, {dosya: küme no}, modülerlik). Tek dosyalık kümeler ve
+    bağlantısız dosyalar kümelenmez.
+    """
+    undirected = nx.Graph()
+    for source, target, data in deps.edges(data=True):
+        weight = data.get("weight", 1)
+        if undirected.has_edge(source, target):
+            undirected[source][target]["weight"] += weight
+        else:
+            undirected.add_edge(source, target, weight=weight)
+    if undirected.number_of_edges() == 0:
+        return [], {}, 0.0
+    found = nx.community.louvain_communities(undirected, weight="weight", resolution=resolution, seed=0)
+    modularity = nx.community.modularity(undirected, found, weight="weight")
+    groups = sorted((sorted(c) for c in found if len(c) > 1), key=lambda c: (-len(c), c[0]))
+    membership = {f: i for i, members in enumerate(groups) for f in members}
+    result = []
+    seen_names: dict[str, int] = defaultdict(int)
+    for i, members in enumerate(groups):
+        inside = sum(1 for s, t in deps.edges() if membership.get(s) == i and membership.get(t) == i)
+        crossing = sum(1 for s, t in deps.edges() if (membership.get(s) == i) != (membership.get(t) == i)
+                       and i in (membership.get(s), membership.get(t)))
+        name = _module_name(members)
+        seen_names[name] += 1
+        if seen_names[name] > 1:  # aynı klasörde birden çok küme
+            name = f"{name} ({seen_names[name]})"
+        result.append({
+            "id": i, "name": name, "size": len(members),
+            "internal": inside, "external": crossing, "cohesion": _ratio(inside, inside + crossing),
+            "folders": len({posixpath.dirname(m) for m in members}),
+            "members": members[:MAX_MEMBERS],
+        })
+    return result, membership, round(modularity, 3)
+
+
+def risky_files(graph: nx.DiGraph, files: dict[str, dict], n: int = TOP) -> list[dict]:
+    """Değişmesi en riskli dosyalar: çok bağımlı olunan (Ca) ve karmaşık (toplam CC).
+
+    risk = Ca × toplam karmaşıklık. Biri sıfırsa risk de sıfırdır: kimsenin
+    kullanmadığı karmaşık kod ya da çok kullanılan ama basit sabitler
+    listelenmez.
+    """
+    total: dict[str, int] = defaultdict(int)
+    for node, attrs in graph.nodes(data=True):
+        if attrs.get("node_type") == "function":
+            owner = file_of(graph, node)
+            if owner is not None:
+                total[owner] += attrs.get("complexity", 1)
+    ranked = [{"id": f, "ca": e["ca"], "complexity": total.get(f, 0), "score": e["ca"] * total.get(f, 0)}
+              for f, e in files.items()]
+    ranked = [r for r in ranked if r["score"] > 0]
+    ranked.sort(key=lambda r: (-r["score"], r["id"]))
+    for f, entry in files.items():
+        entry["complexity_total"] = total.get(f, 0)
+    return ranked[:n]
+
+
 def compute_metrics(graph: nx.DiGraph) -> dict:
     deps = file_graph(graph)
     files = coupling(deps)
@@ -219,6 +303,11 @@ def compute_metrics(graph: nx.DiGraph) -> dict:
     package_list = packages(graph, deps)
     god = sorted((c for c, m in classes.items() if m["god_class"]), key=lambda c: -classes[c]["wmc"])
     complex_functions = sum(1 for v in complexity.values() if v > COMPLEX_FUNCTION)
+    clusters, membership, modularity = modules(deps)
+    for file_id, entry in files.items():
+        if file_id in membership:
+            entry["module"] = membership[file_id]
+    risky = risky_files(graph, files)
 
     return {
         "summary": {
@@ -233,7 +322,11 @@ def compute_metrics(graph: nx.DiGraph) -> dict:
             "god_classes": len(god),
             "complex_functions": complex_functions,
             "avg_complexity": round(sum(complexity.values()) / len(complexity), 2) if complexity else 0.0,
+            "modules": len(clusters),
+            "modularity": modularity,
         },
+        "modules": clusters,
+        "risky_files": risky,
         "packages": package_list,
         "cycles": found_cycles,
         "god_classes": [{"id": c, **classes[c]} for c in god],

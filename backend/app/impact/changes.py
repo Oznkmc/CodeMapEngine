@@ -62,6 +62,30 @@ def _strip_prefix(path: str) -> str | None:
     return path[2:] if path[:2] in {"a/", "b/"} else path
 
 
+def split_patches(text: str, per_file: int = 30_000, total: int = 400_000) -> dict[str, str]:
+    """Birleşik diff'i dosya başına parçalara böler: {yeni yol (silinmişse eski): metin}.
+
+    Arayüzün yan yana gösterimi için. Çok büyük parçalar kısaltılır; toplam
+    sınır aşılınca kalan dosyalar boş bırakılır.
+    """
+    patches: dict[str, str] = {}
+    used = 0
+    for chunk in text.split("\ndiff --git "):
+        chunk = chunk if chunk.startswith("diff --git ") else "diff --git " + chunk
+        diffs = parse_unified_diff(chunk)
+        if not diffs:
+            continue
+        path = diffs[0].new_path or diffs[0].old_path
+        body = chunk[:per_file]
+        if len(chunk) > per_file:
+            body += "\n\\ … (kısaltıldı)"
+        if used + len(body) > total:
+            body = ""
+        used += len(body)
+        patches[path] = body
+    return patches
+
+
 def parse_unified_diff(text: str) -> list[FileDiff]:
     """``git diff -U0`` çıktısını dosya başına satır kümelerine çevirir."""
     files: list[FileDiff] = []

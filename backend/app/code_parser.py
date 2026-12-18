@@ -32,6 +32,7 @@ from backend.app.laast.linker import link, short_name
 from backend.app.laast.model import SYMBOL_SEP, LProject, iter_symbols
 from backend.app.metrics.architecture import ARCHITECTURE_FILES
 from backend.app.metrics.symbols import symbol_attributes
+from backend.app.progress import report
 
 __all__ = ["SYMBOL_SEP", "CodeParser", "short_name"]
 
@@ -70,8 +71,10 @@ class CodeParser:
                     "database": tablo / kolon / erişim özeti}
         """
         project = self.parse_laast(dir_path)
+        report("link")
         parsed_data, relationships = link(project)
 
+        report("components")
         components = detect_components(project)
         endpoint_nodes, api_edges = graph_parts(components)
         parsed_data["endpoints"] = endpoint_nodes

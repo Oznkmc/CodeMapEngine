@@ -1,7 +1,8 @@
+import json
 import traceback
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -10,16 +11,26 @@ from backend.app.git_fetcher import CloneError, GitFetcher, HistoryRepo, Invalid
 from backend.app.graph import queries
 from backend.app.graph.builder import GraphBuilder, NodeNotFoundError
 from backend.app.graph.store import GraphStore, SnapshotNotFoundError, create_store
-from backend.app.impact.changes import impact_report, parse_unified_diff
+from backend.app.impact.changes import impact_report, parse_unified_diff, split_patches
 from backend.app.impact.cig import IMPACT_MODEL
+from backend.app.jobs import JobManager
 from backend.app.metrics import compute_metrics, file_graph
 from backend.app.metrics.architecture import ArchitectureError, drift, parse_architecture, violations
+from backend.app.progress import AnalysisInterrupted, AnalysisLimitError, report
+from backend.app.report import analysis_report_html, impact_report_html
 
 # Kayıtlı snapshot'ın biçimi. Yeni öznitelikler eklendiğinde artırılır; eski
 # biçimdeki snapshot'lar önbellekten okunmaz, yeniden analiz edilir.
 #   2: satır aralığı, karmaşıklık, imza (Faz 5)
-ANALYSIS_VERSION = 2
+#   3: yaygın metot adları (data.get()) türü bilinmeyen nesnede çözülmez (Faz 6)
+ANALYSIS_VERSION = 3
 MAX_VIOLATIONS_IN_ANALYSIS = 200
+
+# Arka plan işlerinin süre sınırları (saniye)
+ANALYZE_TIMEOUT_S = 600
+IMPACT_TIMEOUT_S = 900
+
+jobs = JobManager()
 
 # Graf deposu: NEO4J_URI verilmişse Neo4j, değilse bellek. İlk istekte kurulur.
 _store: GraphStore | None = None
@@ -44,6 +55,7 @@ def set_store(store: GraphStore | None) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     yield
+    jobs.shutdown()
     set_store(None)  # Neo4j bağlantısını kapat
 
 
@@ -68,7 +80,7 @@ ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -117,6 +129,7 @@ def health_check():
 def build_graph(dir_path: str) -> tuple[GraphBuilder, dict]:
     """Klasörü ayrıştırıp grafı ve saklanacak ek bilgileri üretir."""
     parsed_data, relationships = CodeParser().parse_directory(dir_path)
+    report("graph")
     builder = GraphBuilder()
     builder.add_parsed_data(parsed_data)
     for rel in relationships:
@@ -142,6 +155,7 @@ def _cached(store: GraphStore, repo: str, sha: str | None, refresh: bool):
 def _save(store: GraphStore, repo: str, sha: str | None, builder: GraphBuilder, meta: dict) -> None:
     if not sha:
         return
+    report("save")
     try:
         store.save(repo, sha, builder.graph, meta)
     except Exception:  # depo yazılamasa da analiz sonucu kullanıcıya dönsün
@@ -153,14 +167,17 @@ def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dic
     indirip ayrıştırarak (ve depoya kaydederek)."""
     store = get_store()
     repo = GitFetcher.repo_key(repo_url)
+    report("remote")
     sha = GitFetcher.remote_head(repo_url)
 
     builder = GraphBuilder()
     loaded = _cached(store, repo, sha, refresh)
     if loaded is not None:
+        report("cache")
         builder.graph, meta = loaded
         return builder, meta, {"repo": repo, "commit_sha": sha, "cached": True, "store": store.kind}
 
+    report("clone")
     repo_path = GitFetcher.clone_repository(repo_url)
     try:
         sha = GitFetcher.commit_of(repo_path) or sha
@@ -179,6 +196,7 @@ def _analyze_commit(history: HistoryRepo, repo: str, sha: str) -> tuple[GraphBui
         builder = GraphBuilder()
         builder.graph, meta = loaded
         return builder, meta, True
+    report("checkout")
     path = history.checkout(sha)
     try:
         builder, meta = build_graph(path)
@@ -200,6 +218,7 @@ def _architecture(graph, rules: str | None, deps=None) -> dict | None:
 
 def analysis_extras(graph, meta: dict) -> tuple[dict, dict, dict | None]:
     """Metrikler (düğüm başına değerler ayrı), mimari ihlaller."""
+    report("metrics")
     metrics = compute_metrics(graph)
     per_node = metrics.pop("nodes")
     architecture = _architecture(graph, meta.get("architecture"))
@@ -211,6 +230,11 @@ def analysis_extras(graph, meta: dict) -> tuple[dict, dict, dict | None]:
 
 @app.post("/api/analyze")
 def analyze_impact(request: AnalyzeRequest):
+    """Senkron analiz: sonuç gelene kadar bekler. Arayüz /api/jobs/analyze kullanır."""
+    return run_analysis(request)
+
+
+def run_analysis(request: AnalyzeRequest) -> dict:
     try:
         builder, meta, snapshot = _analyze_repo(request.repo_url, request.refresh)
         metrics, per_node, architecture = analysis_extras(builder.graph, meta)
@@ -239,6 +263,10 @@ def analyze_impact(request: AnalyzeRequest):
         raise HTTPException(status_code=404, detail=str(e)) from e
     except CloneError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+    except AnalysisLimitError as e:
+        raise HTTPException(status_code=413, detail=str(e)) from e
+    except AnalysisInterrupted:
+        raise  # iş iptal edildi ya da süresi doldu: iş yöneticisi raporlar
     except Exception:
         traceback.print_exc()  # Hatayı tüm detaylarıyla terminale yazar
         raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.") from None
@@ -363,28 +391,43 @@ def post_violations(request: ViolationsRequest):
 @app.post("/api/impact")
 def change_impact(request: ImpactRequest):
     """İki commit (ya da bir PR) arasındaki değişikliğin ağırlıklı etki raporu."""
+    return run_impact(request)
+
+
+def run_impact(request: ImpactRequest) -> dict:
     repo = _repo_key(request.repo_url)
     if request.pr is None and not request.base.strip():
         raise HTTPException(status_code=400, detail="'base' (dal / commit) ya da 'pr' verilmeli.")
     try:
+        report("clone")
         with HistoryRepo(request.repo_url) as history:
             if request.pr is not None:
                 base, head = history.pull_request(request.pr)
             else:
                 base = history.resolve(request.base)
                 head = history.resolve(request.head or "HEAD")
+            report("step:base")
             old, old_meta, old_cached = _analyze_commit(history, repo, base)
+            report("step:head")
             new, new_meta, new_cached = _analyze_commit(history, repo, head)
+            report("step:")
+            report("diff")
             diff_text = history.diff(base, head)
+            patches = split_patches(history.diff(base, head, context=3))
     except InvalidRepoUrlError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RefNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except CloneError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+    except AnalysisLimitError as e:
+        raise HTTPException(status_code=413, detail=str(e)) from e
 
-    report = impact_report(parse_unified_diff(diff_text), old.graph, new.graph,
+    report("impact")
+    result = impact_report(parse_unified_diff(diff_text), old.graph, new.graph,
                            limit=max(1, min(request.limit, 2000)))
+    for entry in result["files"]:
+        entry["patch"] = patches.get(entry["new_path"] or entry["old_path"], "")
     rules = new_meta.get("architecture") or old_meta.get("architecture")
     architecture = None
     if rules:
@@ -392,4 +435,60 @@ def change_impact(request: ImpactRequest):
         architecture = after if "error" in after else drift(before, after)
     return {"repo": repo, "base": base, "head": head, "pr": request.pr,
             "cached": {"base": old_cached, "head": new_cached},
-            **report, "architecture_drift": architecture}
+            **result, "architecture_drift": architecture}
+
+
+# ==========================================
+# ARKA PLAN İŞLERİ
+# ==========================================
+@app.post("/api/jobs/analyze", status_code=202)
+def start_analysis(request: AnalyzeRequest):
+    """Analizi arka planda başlatır; ilerleme ve sonuç /api/jobs/{id} ile alınır."""
+    repo = _repo_key(request.repo_url)
+    key = f"{repo}|{request.target_node.strip()}|{request.refresh}"
+    return jobs.submit("analyze", key, lambda: run_analysis(request), ANALYZE_TIMEOUT_S).public()
+
+
+@app.post("/api/jobs/impact", status_code=202)
+def start_impact(request: ImpactRequest):
+    """İki commit / PR karşılaştırmasını arka planda başlatır."""
+    repo = _repo_key(request.repo_url)
+    if request.pr is None and not request.base.strip():
+        raise HTTPException(status_code=400, detail="'base' (dal / commit) ya da 'pr' verilmeli.")
+    key = f"{repo}|{request.base}|{request.head}|{request.pr}|{request.limit}"
+    return jobs.submit("impact", key, lambda: run_impact(request), IMPACT_TIMEOUT_S).public()
+
+
+def _job(job_id: str):
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Böyle bir iş yok ya da süresi dolduğu için silindi.")
+    return job
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    return _job(job_id).public()
+
+
+@app.delete("/api/jobs/{job_id}")
+def cancel_job(job_id: str):
+    jobs.cancel(job_id)
+    return _job(job_id).public(with_result=False)
+
+
+@app.get("/api/jobs/{job_id}/report")
+def job_report(job_id: str, format: str = "html"):  # noqa: A002 - sorgu parametresinin adı
+    """Biten işin raporu: tek sayfa HTML (yazdırılıp PDF yapılabilir) ya da JSON."""
+    job = _job(job_id)
+    if job.status != "done":
+        raise HTTPException(status_code=409, detail="İş henüz tamamlanmadı.")
+    name = "codemap-etki" if job.kind == "impact" else "codemap-analiz"
+    if format == "json":
+        body = json.dumps(job.result, ensure_ascii=False, indent=1)
+        return Response(body, media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
+    if format != "html":
+        raise HTTPException(status_code=400, detail="format 'html' ya da 'json' olmalı.")
+    render = impact_report_html if job.kind == "impact" else analysis_report_html
+    return Response(render(job.result), media_type="text/html; charset=utf-8")

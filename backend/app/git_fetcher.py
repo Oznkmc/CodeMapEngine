@@ -214,9 +214,9 @@ class HistoryRepo:
             raise RefNotFoundError(f"#{number} için ortak ata bulunamadı.")
         return base, head
 
-    def diff(self, base: str, head: str) -> str:
-        """``git diff -U0``: yalnızca değişen satırlar, yeniden adlandırmalar dahil."""
-        return self._git("diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, head)
+    def diff(self, base: str, head: str, context: int = 0) -> str:
+        """``git diff -U<context>``: değişen satırlar (ve çevresi), yeniden adlandırmalar dahil."""
+        return self._git("diff", f"-U{int(context)}", "--no-color", "--no-ext-diff", "-M", base, head)
 
     def checkout(self, sha: str) -> str:
         """Commit'i ayrı bir klasöre çıkarır (git worktree); yolu döndürür."""

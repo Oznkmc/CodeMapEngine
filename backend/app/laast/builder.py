@@ -7,6 +7,7 @@ from collections.abc import Iterator
 
 from backend.app.laast.adapters import ADAPTER_FACTORIES, LANGUAGES, LanguageAdapter
 from backend.app.laast.model import LProject
+from backend.app.progress import AnalysisLimitError, report
 
 # Taranmaması gereken klasörler
 SKIP_DIRS = {
@@ -18,6 +19,10 @@ SKIP_DIRS = {
 
 # Bundle/minify dosyalarını elemek için üst boyut sınırı (bayt)
 MAX_FILE_SIZE = 500_000
+
+# Bir repoda en fazla bu kadar kaynak dosya analiz edilir (Train Ticket: 703).
+# Üstü bellek ve süre açısından sunucuyu kilitler; ortam değişkeniyle değiştirilebilir.
+MAX_SOURCE_FILES = int(os.environ.get("CODEMAP_MAX_FILES", "10000"))
 
 SQL_LANGUAGE = "sql"
 
@@ -62,7 +67,13 @@ class ProjectBuilder:
     def build(self, dir_path: str) -> LProject:
         dir_path = os.path.abspath(dir_path)
         project = LProject()
-        for file_path, lang in iter_source_files(dir_path):
+        report("scan")
+        files = list(iter_source_files(dir_path))
+        if len(files) > MAX_SOURCE_FILES:
+            raise AnalysisLimitError(
+                f"Repoda {len(files)} kaynak dosya var; en fazla {MAX_SOURCE_FILES} dosya analiz edilebilir.")
+        for index, (file_path, lang) in enumerate(files):
+            report("parse", index, len(files))
             try:
                 with open(file_path, "rb") as f:
                     source = f.read()
