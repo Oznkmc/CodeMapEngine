@@ -25,7 +25,8 @@ from backend.app.report import accuracy_report_html, analysis_report_html, impac
 # biçimdeki snapshot'lar önbellekten okunmaz, yeniden analiz edilir.
 #   2: satır aralığı, karmaşıklık, imza (Faz 5)
 #   3: yaygın metot adları (data.get()) türü bilinmeyen nesnede çözülmez (Faz 6)
-ANALYSIS_VERSION = 3
+#   4: çağrılar alıcının bildirilen türüne göre çözülür (Faz 7, RQ2)
+ANALYSIS_VERSION = 4
 MAX_VIOLATIONS_IN_ANALYSIS = 200
 
 # Arka plan işlerinin süre sınırları (saniye)

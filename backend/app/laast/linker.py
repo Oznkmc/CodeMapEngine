@@ -23,6 +23,12 @@ görünür. Niteleyici bilinen bir sınıfın adıysa (``Settings.get()``) çöz
 Başka bir nesne üzerinden yapılan çağrı (``service.create()``) çağıranın
 kendisine çözülmez: denetleyicideki ``create`` metodu servisin aynı adlı
 metodunu çağırdığında aynı dosyadaki tanım yerine servisinki bulunur.
+
+Çağrılarda önce alıcının türüne bakılır (``receivers.TypeIndex``): ``order``
+değişkeni ``Order`` türündeyse ``order.getFrom()`` yalnızca ``Order``'ın
+(ve üst / alt türlerinin) ``getFrom`` metoduna bağlanır; tür proje dışındaysa
+(``RestTemplateBuilder.build()``) hiç bağlanmaz. Yukarıdaki ada dayalı kurallar
+yalnızca türü çıkarılamayan çağrılarda uygulanır.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ from backend.app.laast.model import (
     iter_containers,
     iter_symbols,
 )
+from backend.app.laast.receivers import TypeIndex
 
 # Birbirini doğrudan çağırabilen diller
 LANGUAGE_FAMILY = {"javascript": "js", "typescript": "js", "tsx": "js"}
@@ -130,11 +137,18 @@ def link(project: LProject) -> tuple[dict, list]:
 
     # 3) Kısa adla yapılan kullanımları çöz
     resolver = NameResolver(project, classes, functions, module_imports)
+    types = TypeIndex(project, resolver)
     for module in project.modules:
         for container in iter_containers(module):
             for ref in container.references:
-                if ref.kind == RefKind.CALL and _generic_call(ref.qualifier, ref.name, resolver):
-                    continue
+                if ref.kind == RefKind.CALL:
+                    typed = types.call_targets(module.id, container, ref)
+                    if typed is not None:  # alıcının türü biliniyor
+                        for target in typed:
+                            add_edge(container.id, target, "calls")
+                        continue
+                    if _generic_call(ref.qualifier, ref.name, resolver):
+                        continue
                 relation_type, types_only = RELATION_FOR[ref.kind]
                 exclude = container.id if ref.qualifier not in SELF_QUALIFIERS else None
                 for target in resolver.resolve(module.id, ref.name, types_only=types_only,

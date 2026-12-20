@@ -41,7 +41,10 @@ class JavaAdapter(LanguageAdapter):
     inherit_types = frozenset({"superclass", "super_interfaces", "extends_interfaces"})
     type_ref_types = frozenset({"type_arguments"})
     # Order o;  void run(Order o)  /  private Order order;
-    typed_decl_types = frozenset({"field_declaration", "local_variable_declaration", "formal_parameter"})
+    typed_decl_types = frozenset({
+        "field_declaration", "local_variable_declaration", "formal_parameter",
+        "enhanced_for_statement",  # for (Order o : list)
+    })
     field_types = frozenset({"field_declaration"})
     constant_types = frozenset({"variable_declarator"})  # String sql = "SELECT ..."
     qualified_types = frozenset({"scoped_type_identifier", "scoped_identifier"})

@@ -34,6 +34,8 @@ from backend.app.laast.model import (
 )
 
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_$][\w$]*$")
+# Türü derleyicinin çıkardığı bildirimler (var order = ...): tür adı bilinmez
+INFERRED_TYPES = frozenset({"var", "dynamic", "auto", "let", "const"})
 GENERIC_RE = re.compile(r"<.*>$", re.S)
 # Önek harfleri (f, r, b, @, $) ve tırnaklar: f"..", @"..", `..`, """.."""
 STRING_RE = re.compile(r'^[A-Za-z@$]*("""|\'\'\'|"|\'|`)(.*)\1$', re.S)
@@ -233,6 +235,7 @@ class LanguageAdapter:
         scope.container.functions.append(func)
         return_type = self.return_type_node(node)
         if return_type is not None:
+            func.return_type = self.declared_type(return_type, ctx)
             for type_name in self.type_names(return_type, ctx):
                 func.references.append(LReference(
                     kind=RefKind.TYPE_USE, name=type_name, line=return_type.start_point[0] + 1
@@ -367,7 +370,34 @@ class LanguageAdapter:
         if type_node is not None:
             for name in self.type_names(type_node, ctx):
                 self._add_ref(scope, RefKind.TYPE_USE, name, node)
+            if isinstance(scope.container, LFunction):
+                declared = self.declared_type(type_node, ctx)
+                if declared:
+                    for var in self.declared_names(node, ctx):
+                        scope.container.variables[var] = declared
         return scope
+
+    def declared_type(self, type_node: Node, ctx: FileContext) -> str:
+        """Bildirimdeki asıl tür: List<Order> -> List, a.b.Order -> Order, Order[] -> Order.
+        ``var`` / ``auto`` gibi çıkarımlı türlerde boş."""
+        names = self.type_names(type_node, ctx)
+        if not names or names[0] in INFERRED_TYPES:
+            return ""
+        return names[0]
+
+    def declared_names(self, node: Node, ctx: FileContext) -> list[str]:
+        """Bildirimin tanımladığı değişken adları: Order a, b;  /  (Order o)  /  for (Order o : xs)."""
+        name = node.child_by_field_name("name")
+        if name is not None and name.type == "identifier":
+            return [ctx.text(name)]
+        result = []
+        for child in node.named_children:
+            if child.type in {"variable_declarator", "declarator"}:
+                inner = child.child_by_field_name("name") or next(
+                    (c for c in child.named_children if c.type == "identifier"), None)
+                if inner is not None and inner.type == "identifier":
+                    result.append(ctx.text(inner))
+        return result
 
     # --- Yardımcılar ------------------------------------------------------
 

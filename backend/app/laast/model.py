@@ -166,6 +166,11 @@ class LFunction(_Container):
     annotations: list[LAnnotation] = field(default_factory=list)
     # McCabe çevrimsel karmaşıklığı: 1 + karar noktası (if, döngü, catch, case, &&, ||, ?:)
     complexity: int = 1
+    # Bildirilen dönüş türünün adı (Java, C#): "Order"; bilinmiyorsa boş
+    return_type: str = ""
+    # Gövdedeki türü yazılmış yerel değişkenler: ad -> tür adı ("order" -> "Order").
+    # Bağlayıcı, order.getFrom() çağrısını Order türünün metoduna çözmek için kullanır.
+    variables: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(kw_only=True)
