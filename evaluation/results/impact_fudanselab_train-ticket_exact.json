@@ -1,0 +1,275 @@
+{
+ "repo": "github.com/fudanselab/train-ticket",
+ "head": "313886e99befb94be6cd45f085c98e0019f59829",
+ "mode": "exact",
+ "commits_requested": 1000,
+ "seconds": 512.9,
+ "date": "2026-12-20",
+ "commits": {
+  "total": 279,
+  "used": 40,
+  "too_small": 9,
+  "too_large": 0,
+  "no_graph": 230
+ },
+ "queries": 284,
+ "window": {
+  "from": 1516028396,
+  "to": 1667290899
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.2606,
+   "r@1": 0.0372,
+   "p@5": 0.1479,
+   "r@5": 0.1015,
+   "p@10": 0.0905,
+   "r@10": 0.1151,
+   "map": 0.0894,
+   "mrr": 0.32,
+   "recall": 0.1381,
+   "precision": 0.1734,
+   "predicted": 7.9577
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.257,
+   "r@1": 0.0355,
+   "p@5": 0.1528,
+   "r@5": 0.1071,
+   "p@10": 0.0891,
+   "r@10": 0.118,
+   "map": 0.0895,
+   "mrr": 0.3145,
+   "recall": 0.1381,
+   "precision": 0.1725,
+   "predicted": 8.1761
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.088,
+   "r@1": 0.01,
+   "p@5": 0.038,
+   "r@5": 0.026,
+   "p@10": 0.019,
+   "r@10": 0.026,
+   "map": 0.0217,
+   "mrr": 0.0971,
+   "recall": 0.026,
+   "precision": 0.0908,
+   "predicted": 0.3697
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3415,
+   "r@1": 0.0442,
+   "p@5": 0.3028,
+   "r@5": 0.1899,
+   "p@10": 0.25,
+   "r@10": 0.3055,
+   "map": 0.2827,
+   "mrr": 0.4052,
+   "recall": 1.0,
+   "precision": 0.0128,
+   "predicted": 830.9577
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 1028,
+   "correct": 198,
+   "precision": 0.1926
+  },
+  "medium": {
+   "predicted": 668,
+   "correct": 96,
+   "precision": 0.1437
+  },
+  "low": {
+   "predicted": 564,
+   "correct": 25,
+   "precision": 0.0443
+  }
+ },
+ "relations": {
+  "dependent": 319,
+  "dependency": 347,
+  "sibling": 516,
+  "unrelated": 1712
+ },
+ "examples": [
+  {
+   "commit": "350f62000e6658e0e543730580c599d8558253e7",
+   "subject": "Parallel for travel (#170)",
+   "seed": "ts-travel-service/src/main/java/travel/service/TravelService.java",
+   "truth": [
+    "ts-travel-service/src/main/java/travel/controller/TravelController.java",
+    "ts-travel-service/src/main/java/travel/service/TravelServiceImpl.java"
+   ],
+   "predicted": [
+    {
+     "file": "ts-travel-service/src/main/java/travel/service/TravelServiceImpl.java",
+     "score": 0.765,
+     "hit": true
+    },
+    {
+     "file": "ts-seat-service/src/main/java/seat/service/SeatServiceImpl.java",
+     "score": 0.741,
+     "hit": false
+    },
+    {
+     "file": "ts-travel-service/src/main/java/travel/controller/TravelController.java",
+     "score": 0.727,
+     "hit": true
+    },
+    {
+     "file": "ts-travel-service/src/test/java/travel/service/TravelServiceImplTest.java",
+     "score": 0.727,
+     "hit": false
+    },
+    {
+     "file": "ts-travel-service/src/test/java/travel/controller/TravelControllerTest.java",
+     "score": 0.727,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "350f62000e6658e0e543730580c599d8558253e7",
+   "subject": "Parallel for travel (#170)",
+   "seed": "ts-travel-service/src/main/java/travel/service/TravelServiceImpl.java",
+   "truth": [
+    "ts-travel-service/src/main/java/travel/controller/TravelController.java",
+    "ts-travel-service/src/main/java/travel/service/TravelService.java"
+   ],
+   "predicted": [
+    {
+     "file": "ts-travel-service/src/test/java/travel/service/TravelServiceImplTest.java",
+     "score": 0.986,
+     "hit": false
+    },
+    {
+     "file": "ts-travel-service/src/test/java/travel/controller/TravelControllerTest.java",
+     "score": 0.986,
+     "hit": false
+    },
+    {
+     "file": "ts-travel-service/src/main/java/travel/controller/TravelController.java",
+     "score": 0.986,
+     "hit": true
+    },
+    {
+     "file": "ts-preserve-service/src/main/java/preserve/service/PreserveServiceImpl.java",
+     "score": 0.938,
+     "hit": false
+    },
+    {
+     "file": "ts-travel-plan-service/src/main/java/travelplan/service/TravelPlanServiceImpl.java",
+     "score": 0.938,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "2ab320773f0142bcece18af41b48e505528ea1b5",
+   "subject": "add create batch interface in foodservice (#171)",
+   "seed": "ts-food-service/src/main/java/foodsearch/service/FoodService.java",
+   "truth": [
+    "ts-food-service/src/main/java/foodsearch/controller/FoodController.java",
+    "ts-food-service/src/main/java/foodsearch/service/FoodServiceImpl.java"
+   ],
+   "predicted": [
+    {
+     "file": "ts-food-service/src/main/java/foodsearch/service/FoodServiceImpl.java",
+     "score": 0.765,
+     "hit": true
+    },
+    {
+     "file": "ts-food-service/src/test/java/adminorder/controller/FoodControllerTest.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "ts-food-service/src/main/java/foodsearch/controller/FoodController.java",
+     "score": 0.68,
+     "hit": true
+    },
+    {
+     "file": "ts-food-service/src/test/java/adminorder/service/FoodServiceImplTest.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "ts-ui-dashboard/static/assets/js/client_ticket_book.js",
+     "score": 0.491,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "2ab320773f0142bcece18af41b48e505528ea1b5",
+   "subject": "add create batch interface in foodservice (#171)",
+   "seed": "ts-food-service/src/main/java/foodsearch/service/FoodServiceImpl.java",
+   "truth": [
+    "ts-food-service/src/main/java/foodsearch/controller/FoodController.java",
+    "ts-food-service/src/main/java/foodsearch/service/FoodService.java"
+   ],
+   "predicted": [
+    {
+     "file": "ts-food-service/src/test/java/adminorder/controller/FoodControllerTest.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "ts-food-service/src/test/java/adminorder/service/FoodServiceImplTest.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "ts-food-service/src/main/java/foodsearch/controller/FoodController.java",
+     "score": 0.68,
+     "hit": true
+    },
+    {
+     "file": "ts-ui-dashboard/static/assets/js/client_ticket_book.js",
+     "score": 0.491,
+     "hit": false
+    },
+    {
+     "file": "ts-preserve-other-service/src/main/java/preserveOther/service/PreserveOtherServiceImpl.java",
+     "score": 0.491,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "122fb40bde648737a799705a8286f3d2755386fc",
+   "subject": "repair ts-notification-service",
+   "seed": "ts-preserve-other-service/src/main/java/preserveOther/service/PreserveOtherServiceImpl.java",
+   "truth": [
+    "ts-preserve-other-service/src/test/java/preserveOther/service/PreserveOtherServiceImplTest.java",
+    "ts-preserve-service/src/main/java/preserve/service/PreserveServiceImpl.java",
+    "ts-preserve-service/src/test/java/preserve/service/PreserveServiceImplTest.java"
+   ],
+   "predicted": [
+    {
+     "file": "ts-preserve-other-service/src/main/java/preserveOther/controller/PreserveOtherController.java",
+     "score": 1.0,
+     "hit": false
+    },
+    {
+     "file": "ts-preserve-other-service/src/test/java/preserveOther/service/PreserveOtherServiceImplTest.java",
+     "score": 1.0,
+     "hit": true
+    },
+    {
+     "file": "ts-preserve-other-service/src/test/java/preserveOther/controller/PreserveOtherControllerTest.java",
+     "score": 1.0,
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

@@ -1,0 +1,222 @@
+# Değerlendirme (Faz 7, 12)
+
+Tezin sayısal sonuçlarını üreten, tekrar çalıştırılabilir betikler. Hepsi
+proje kökünden, `.venv` etkinken çalıştırılır. Sonuçlar `results/`, elle
+hazırlanan veriler `data/` altındadır.
+
+| Soru | Betik | Durum |
+|---|---|---|
+| RQ1 — Uç nokta ve istemci çağrısı tespitinin doğruluğu | (Faz 7, sırada) | Ground truth hazırlanacak |
+| RQ2 — Çağrı grafı / isim çözümleme kesinliği | `edge_precision.py` | Ölçüldü; düzeltme sonrası `calls` %71 → %93 |
+| RQ3 — Etki tahmininin isabeti | `impact_accuracy.py` | Çalışıyor |
+| RQ4 — Hata toleransı | (Faz 12) | — |
+| RQ5 — Başarım | (Faz 12) | — |
+
+## RQ3 — Etki tahmininin isabeti
+
+```powershell
+python -m evaluation.impact_accuracy https://github.com/FudanSELab/train-ticket
+python -m evaluation.impact_accuracy https://github.com/FudanSELab/train-ticket --exact
+```
+
+**Yöntem.** Geçmişteki her uygun commit'te (birleştirme değil, grafta bulunan
+2–20 kaynak dosya değişmiş) değişen her dosya sırayla "değişiklik" kabul edilir.
+Yöntem diğer dosyaları sıralar; doğru cevap aynı commit'te değişen diğer
+dosyalardır. Ölçütler sorgu başına hesaplanıp ortalanır.
+
+| Yöntem | Açıklama |
+|---|---|
+| Ağırlıklı etki (CodeMap) | CIG skoru; dosya skoru içindeki düğümlerin en yükseği |
+| Ağırlıksız erişilebilirlik | Aynı kenarlarda yalnızca uzaklık ("blast radius" araçlarının yaptığı) |
+| Yalnızca import grafı | Dosyalar arası import kenarları |
+| Aynı klasör | Graf kullanmayan taban: ortak yol öneki uzun olan önce |
+
+- **Varsayılan mod** reponun son analizinin grafını kullanır; arayüzdeki
+  "Tahmin güveni" paneliyle aynıdır. Hızlıdır ama eski commit'ler bugünkü
+  yapıyla sınanır.
+- **`--exact`** her commit'i kendi ebeveyninin grafıyla sınar. Ebeveynler
+  yalnızca bellekte tutulur; `--persist` ile Neo4j'e de yazılır.
+
+**Yorum için önemli.** Birlikte değişim, etkinin alt sınırıdır: etkilenen ama
+değişmesi gerekmeyen dosyalar "yanlış" sayılır. Ayrıca her birlikte değişen
+çift grafla ilişkisine göre sınıflanır (etki yönünde / ters yönde / kardeş /
+bağsız). Statik etki analizi yalnızca ilkini bulabilir; gerisi commit geçmişi
+analizi gerektirir (Faz 9).
+
+### İlk sonuçlar: Train Ticket (son analizin grafı, 18 Ara 2026)
+
+279 commit okundu, 44 commit ölçüldü, 387 sorgu. Değerler yüzde.
+
+| Yöntem | P@1 | P@5 | MAP | MRR | Kapsama |
+|---|---|---|---|---|---|
+| Ağırlıklı etki (CodeMap) | 18,4 | 12,4 | 6,6 | 25,4 | 12,0 |
+| Ağırlıksız erişilebilirlik | 16,3 | 12,9 | 6,5 | 24,5 | 12,2 |
+| Yalnızca import grafı | 10,6 | 5,2 | 2,4 | 13,4 | 3,3 |
+| Aynı klasör | 44,7 | 39,1 | 27,4 | 53,2 | 100 |
+
+| Risk sınıfı (CIG) | Tahmin | Birlikte değişen | Oran |
+|---|---|---|---|
+| Yüksek | 2026 | 275 | 13,6 |
+| Orta | 1210 | 95 | 7,8 |
+| Düşük | 1299 | 31 | 2,4 |
+
+| Birlikte değişen çiftin grafla ilişkisi | Oran |
+|---|---|
+| Etki yönünde (tohuma bağımlı) | 9,1 |
+| Ters yönde (tohumun bağımlılığı) | 11,7 |
+| Kardeş (ortak bağımlılık / bağımlı) | 36,6 |
+| Bağsız | 42,7 |
+
+### Kesin mod: her commit kendi ebeveyninin grafıyla (`--exact`)
+
+40 commit, 284 sorgu; 48 ebeveyn commit ayrıca analiz edildi. Ön eleme
+(2–20 kaynak dosya) ebeveyn analizinden önce yapıldığı için elenen commit'ler
+tabloda "grafı yok" olarak sayılır.
+
+| Yöntem | P@1 | P@5 | MAP | MRR | Kapsama |
+|---|---|---|---|---|---|
+| Ağırlıklı etki (CodeMap) | 23,2 | 14,7 | 8,6 | 29,8 | 13,7 |
+| Ağırlıksız erişilebilirlik | 23,9 | 15,0 | 8,6 | 29,9 | 13,7 |
+| Yalnızca import grafı | 8,8 | 3,8 | 2,2 | 9,7 | 2,6 |
+| Aynı klasör | 34,2 | 30,3 | 28,3 | 40,5 | 100 |
+
+| Risk sınıfı (CIG) | Tahmin | Birlikte değişen | Oran |
+|---|---|---|---|
+| Yüksek | 1061 | 195 | 18,4 |
+| Orta | 652 | 92 | 14,1 |
+| Düşük | 510 | 28 | 5,5 |
+
+Birlikte değişen çiftler: %10,9 etki yönünde, %11,8 ters yönde, %28,7 kardeş,
+%48,7 bağsız.
+
+### Bağlayıcı düzeltmesinden sonra (analiz sürümü 4, 20 Ara 2026)
+
+Alıcı türüne dayalı çözümleme (RQ2) yanlış çağrı kenarlarını temizledi; aynı
+commit'ler ve sorgularla yeniden ölçüldü. Kesin mod:
+
+| Yöntem | P@1 | P@5 | MAP | MRR | Kapsama |
+|---|---|---|---|---|---|
+| Ağırlıklı etki (CodeMap) | 26,1 (23,2) | 14,8 (14,7) | 8,9 (8,6) | 32,0 (29,8) | 13,8 (13,7) |
+| Ağırlıksız erişilebilirlik | 25,7 (23,9) | 15,3 (15,0) | 8,9 (8,6) | 31,4 (29,9) | 13,8 (13,7) |
+
+Parantez içi: düzeltmeden önce. Risk sınıfı isabeti: yüksek %19,3, orta %14,4,
+düşük %4,4 (önce 18,4 / 14,1 / 5,5): sınıflar arasındaki fark büyüdü.
+Hızlı modda değişim küçük (P@1 18,4 → 18,1, MAP 6,6 → 6,8).
+
+- Daha az ama doğru kenarla tahmin sayısı neredeyse aynı kaldı (ortalama 7,8 →
+  8,0), ilk sıradaki isabet 3 puan arttı. Ağırlıklı yöntem P@1'de artık
+  ağırlıksızın önünde (26,1 / 25,7), ama fark güven aralığının içinde.
+- "Kardeş" ilişkisindeki birlikte değişim oranı %28,7'den %17,8'e indi:
+  önceki kardeş bağlarının bir kısmı yanlış çağrı kenarlarından geliyordu.
+
+**Okuma:**
+
+- Risk sınıfları iki modda da anlamlı ve sıralı: yüksek riskli tahminler
+  düşük risklilere göre 3–6 kat daha sık birlikte değişiyor.
+- Ağırlıklandırma, ağırlıksız erişilebilirlikten ayırt edilemiyor: hızlı
+  modda P@1'de 2 puan önde, kesin modda 0,7 puan geride; MAP iki modda da eşit.
+  Ağırlıklar elle seçildi ve bu ölçütte bir kazanç sağlamıyor. Faz 9'da
+  birlikte değişim verisinden öğrenilmeleri gerekiyor.
+- Kesin modda graf yöntemleri daha iyi (P@1 23 / 18) ve "aynı klasör" ile
+  arası kapanıyor (34 / 45): bugünkü grafla eski commit'leri sınamak graf
+  yöntemlerini cezalandırıyordu. Tez tablosunda kesin mod esas alınmalı.
+- "Aynı klasör" açık ara önde, çünkü bu repoda birlikte değişimin yalnızca
+  %9'u etki yönünde. Çoğu, aynı düzeltmenin birkaç servise paralel
+  uygulanması (ör. "fix: send email exception" üç servisi birlikte
+  değiştiriyor).
+- Bu, statik grafın davranışsal veriyle (birlikte değişim geçmişi)
+  birleştirilmesi gerektiğini ölçümle gösteriyor: Faz 9'un gerekçesi.
+- Train Ticket'ın geçmişi kısa (279 commit). Daha uzun geçmişli 2–3 çok dilli
+  repoyla tekrarlanmalı.
+
+## RQ2 — Çağrı grafı kesinliği
+
+```powershell
+python -m evaluation.edge_precision sample https://github.com/FudanSELab/train-ticket
+# data/train-ticket/edges_sample.csv dosyasında "label" sütununu doldurun: 1 doğru, 0 yanlış
+python -m evaluation.edge_precision score evaluation/data/train-ticket/edges_sample.csv
+# bağlayıcı değiştikten sonra: aynı commit yeniden analiz edilir, önce / sonra
+python -m evaluation.edge_precision recheck evaluation/data/train-ticket/edges_sample.csv
+```
+
+Örneklem kenar türüne göre katmanlıdır (200 `calls`, 50 `calls_api`,
+30 `inherits`) ve sabit tohumla üretilir. Her satırda çağrının bulunduğu satır
+ve kod parçası vardır; çoğu satır dosya açmadan etiketlenebilir. Kesinlik
+Wilson %95 güven aralığıyla verilir.
+
+**Etiketleme kuralı:** kaynak, hedefteki bu sembolü gerçekten çağırıyor /
+kullanıyor mu? Aynı adlı başka bir sınıfın metoduna gitmesi gerekiyorsa 0.
+Ayrıntılar:
+
+- `calls`: alıcının bildirilen türündeki metot, bu metodun üst türdeki
+  bildirimi (arayüz) ya da alt türdeki bir uygulaması (dinamik bağlama) ise 1.
+  `new X(...)` sınıf düğümüne doğru kenardır. JDK / Spring / tarayıcı metodu
+  projedeki aynı adlı metoda bağlanmışsa 0.
+- `calls_api`: istemcideki URL kalıbı ve HTTP yöntemi uç noktayla eşleşiyorsa 1.
+  Testteki Mockito taslakları (`when(restTemplate.exchange(url, ...))`) da uç
+  noktaya bağımlılık sayılır.
+- `inherits`: `extends` / `implements` edilen tür, paket ve importlara göre
+  hedef sınıfsa 1.
+
+Satırlar kod okunarak etiketlendi; `note` sütunu her kararın gerekçesini verir.
+Bir `calls` satırı küçültülmüş (minified) kod yüzünden karara bağlanamadı.
+
+### Önce: ada dayalı çözümleme (analiz sürümü 3)
+
+| Kenar türü | Etiketli | Doğru | Kesinlik | %95 güven aralığı |
+|---|---|---|---|---|
+| calls | 199 | 142 | 71,4 | 64,7 – 77,2 |
+| calls_api | 50 | 50 | 100 | 92,9 – 100 |
+| inherits | 30 | 30 | 100 | 88,6 – 100 |
+
+Örneklem katmanlı olduğu için tür başına değerler esas alınmalıdır; "toplam"
+graftaki tüm kenarların kesinliği değildir.
+
+57 yanlış `calls` kenarının nedenleri:
+
+| Neden | Adet | Örnek |
+|---|---|---|
+| Alıcının türü kodda belli, aynı adlı başka bir proje sınıfına bağlanmış | 31 | `Config c; c.getName()` → `Gender.getName` |
+| Kütüphane / JDK / tarayıcı metodu projedeki aynı adlı metoda bağlanmış | 18 | `RestTemplateBuilder.build()` → `Item.SpanBuilder.build` |
+| Zincirli ifadede ya da enum sabitinde dönüş türü izlenmemiş | 4 | `OrderStatus.PAID.getCode()` → `Gender.getCode` |
+| Diğer (`this` kapsamı, iç sınıf, alan ataması, minified dosya) | 4 | `this.getParent()` → modül düzeyindeki `getParent` |
+
+Kök neden: Java'da `import paket.*` ile görünen dosyalarda aynı adlı birden çok
+metot varsa (`getName`, `getCode`) alıcının türü bilinmediği için hepsine kenar
+ekleniyordu. Lombok'un ürettiği erişimciler kodda olmadığından `Config c;
+c.getName()` tek görünür `getName`'e bağlanabiliyordu.
+
+### Sonra: alıcı türüne dayalı çözümleme (analiz sürümü 4)
+
+`backend/app/laast/receivers.py`: çağrının alıcısının türü yerel değişken /
+parametre / alan bildirimlerinden, `this` / `super` / `new X()` / statik
+erişimden ve zincirlerden (dönüş türü, enum sabiti, Lombok `getX()` → `x`
+alanı) çıkarılır. Tür proje içindeyse çağrı yalnızca o türün, üst türlerinin ve
+onu geçersiz kılan alt türlerin metotlarına bağlanır; bulunamazsa (Lombok,
+kütüphaneden kalıtılan metot) ya da tür proje dışındaysa kenar eklenmez. Türü
+çıkarılamayan çağrılarda eski ada dayalı kurallar sürer.
+
+Aynı commit (`313886e9`) yeni bağlayıcıyla yeniden analiz edildi (`recheck`):
+
+| Kenar türü | Önce | Doğru kenar kaldı | Yanlış kenar kaldı | Sonra |
+|---|---|---|---|---|
+| calls | 71,4 (64,7 – 77,2) | 140 / 142 | 11 / 57 | **92,7** (87,4 – 95,9) |
+| calls_api | 100 (92,9 – 100) | 50 / 50 | 0 / 0 | 100 (92,9 – 100) |
+| inherits | 100 (88,6 – 100) | 30 / 30 | 0 / 0 | 100 (88,6 – 100) |
+
+- Graftaki `calls` kenarı 7345'ten 6276'ya indi: 1315 kenar kalktı, 246 kenar
+  eklendi. Kalkanlardan örneklemde olanların 46 / 48'i yanlıştı.
+- Örneklem eski kenarlardan düzgün seçildiği için kalan satırlar, yeni graftaki
+  eski kenarların düzgün bir örneklemidir. Yeni eklenen 246 kenardan rastgele
+  40'ı gözden geçirildi, 12'si kaynak kodda doğrulandı; yanlış kenar
+  görülmedi (çoğu arayüz → uygulama ve türü artık bilinen yaygın adlı
+  metotlar, ör. `Sampler.isSampled` → `AlwaysSampler.isSampled`). Eklenen
+  kenarlar toplamın %3,9'u olduğundan `calls` kesinliği ≈ %93 sayılabilir;
+  tezde bu kenarlar için ayrı bir etiketli örneklem eklenmelidir.
+- Kaybolan iki doğru kenar: kütüphane arayüzü (`SuccessCallback`) üzerinden
+  projedeki uygulamaya giden çağrı ve Mockito zinciri içindeki
+  `when(repo).deleteById(...)`.
+- Kalan 11 yanlışın 7'si JavaScript'te (tür bilgisi yok: global `alert`,
+  jQuery `.html()`, `Array.concat`); 4'ü Java'da tür dönüşümü
+  (`((HandlerMethod) h).getMethod()`), Lombok `builder()` zinciri ve kalıtılan
+  kütüphane metodunun dönüşü.
