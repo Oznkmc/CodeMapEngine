@@ -22,9 +22,9 @@
 | 11 | Mimari sapma (architectural drift) tespiti | Nord vd. | ✅ Var: `architecture.yml` katman kuralları, ihlaller ve iki commit arasındaki fark. | 5 |
 | 12 | Akıllı budama / bilişsel yük yönetimi | CodEx, ReSSA | ✅ Var: odak düğüme göre budama, klasör / Louvain modülü grupları, "yalnızca etki yolu" modu, kenar türü filtreleri. | 6 |
 | 13 | Zafiyet yayılımı, kalıntı risk (RRS) | Fritz vd., Farhad & Dass | ❌ Yok. **Kapsam dışı / ileri çalışma** önerilir (bkz. §4). | ops. |
-| 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7 |
+| 14 | Değerlendirme (doğruluk, performans) | tüm makaleler | ❌ Yok. Tezin en zayıf kalacağı yer burası. | 7, 12 |
 
-**Özet (güncel, Faz 6 sonrası):** Tezin özgün katkısı olacak üç şey de uygulandı: **LAAST**, **diller arası API ve veritabanı bağları** ve **ağırlıklı etki analizi**. Bir commit ya da PR verildiğinde değişen semboller bulunuyor, etki ön yüzden tabloya kadar skorlanıyor, kırılan API istemcileri ve çalıştırılması gereken testler listeleniyor. Metrikler ve mimari kurallar her analizde hesaplanıyor. Analizler arka planda iş olarak ilerleme göstererek çalışıyor; arayüz büyük repoları gruplu gösteriyor ve sonuçlar HTML/JSON rapor olarak indirilebiliyor. Sırada en kritik adım olan **ölçüm** (Faz 7) var.
+**Özet (güncel, Faz 6 sonrası):** Tezin özgün katkısı olacak üç şey de uygulandı: **LAAST**, **diller arası API ve veritabanı bağları** ve **ağırlıklı etki analizi**. Bir commit ya da PR verildiğinde değişen semboller bulunuyor, etki ön yüzden tabloya kadar skorlanıyor, kırılan API istemcileri ve çalıştırılması gereken testler listeleniyor. Metrikler ve mimari kurallar her analizde hesaplanıyor. Analizler arka planda iş olarak ilerleme göstererek çalışıyor; arayüz büyük repoları gruplu gösteriyor ve sonuçlar HTML/JSON rapor olarak indirilebiliyor. Sırada en kritik adım olan **ölçüm** (Faz 7) var; sonrası için genişletilmiş plan [VIZYON.md](VIZYON.md) dosyasında.
 
 *İlk sürümde (Faz 0 öncesi) durum:* kod, dört katmanlı boru hattının (ORM/SQL → LAAST → ASG → Neo4j) yalnızca "Tree-sitter ile ayrıştır, grafı çiz" kısmını karşılıyordu.
 
@@ -288,44 +288,72 @@ Projenin "analiz" tarafı; tezin sonuç bölümünü besleyen kısım.
 > - Etki raporu haritada son analiz edilen commit'in grafı üzerinde gösteriliyor; eski commit'te silinen semboller yalnızca listede görünür.
 > - Modül adları klasör yollarından türetiliyor; anlamlı adlandırma yok.
 
-### Faz 7 — Değerlendirme (4 – 24 May, 3 hafta) ⚠️ en kritik faz
+> **Faz 7 ve sonrası yeniden planlandı (18 Ara 2026).** Rakip araştırması ve gerekçeler: [VIZYON.md](VIZYON.md). Eski "Faz 7 — Değerlendirme" ikiye bölündü: ölçüm altyapısı ve etki isabeti (RQ1–RQ3) Faz 7'ye, hata toleransı, başarım, rakip kıyası ve kullanıcı çalışması Faz 12'ye. Eski "Faz 8 — Tez" artık Faz 13.
 
-Makalelerin hepsi sayısal sonuç veriyor; tezin de vermesi gerekir. Erken başlayın: veri setlerini Faz 2 sırasında hazırlayın.
+### Faz 7 — Ölçüm altyapısı ve güven paneli ⚠️ en kritik faz
 
-1. **Bileşen tespiti doğruluğu (RQ1):**
-   - Veri: **Train Ticket** (Java/Spring, ~40 mikroservis) — ReSSA ve LAAST makaleleriyle aynı benchmark
-   - Ek: 2–3 çok dilli açık kaynak proje (ör. TS ön yüz + Python/C# arka uç)
-   - Uç nokta ve varlıklar için elle **ground truth** hazırla; precision/recall/F1 hesapla
-   - Kıyas: makalelerdeki %92–100 aralığı
-2. **Çağrı grafı / isim çözümleme doğruluğu (RQ2):** rastgele 200 kenar örnekle, elle doğru/yanlış etiketle → precision. Mümkünse Python için PyCG çıktısıyla karşılaştır.
-3. **Etki analizi isabeti (RQ3):** geçmiş commit'leri kullan. Bir commit'te değişen ilk dosya/fonksiyon için tahmin edilen etki kümesi ile aynı commit'te (ya da sonraki N commit'te) gerçekten değişen dosyaları kıyasla → precision@k, recall. Taban çizgileri: (a) yalnızca import grafı, (b) ağırlıksız `ancestors`. Ağırlıklı CIG'nin daha iyi olduğunu göstermek ana sonuç olur.
-4. **Hata toleransı (RQ4):** dosyalara yapay sözdizimi hataları enjekte et; çıkarılan düğüm/kenar oranının ne kadar korunduğunu ölç (stsearch/MLCPD'deki tolerans iddiasının karşılığı).
-5. **Performans (RQ5):** 1K / 10K / 100K+ satır projelerde süre ve bellek; dil başına dağılım.
-6. (İsteğe bağlı) 3–5 kişilik küçük kullanıcı çalışması: "Bu değişiklik neyi etkiler?" sorusunu araçla / araçsız cevaplama süresi (CodEx'teki kullanıcı çalışması gibi).
+Makalelerin hepsi sayısal sonuç veriyor; tezin de vermesi gerekir. Ölçüm ilk yapılır, çünkü sonraki her özellik aynı altyapıyla ölçülecek.
 
-**Çıktı:** Tablolar, grafikler, `evaluation/` klasöründe tekrar üretilebilir betikler.
+1. **Etki isabeti (RQ3):** commit geçmişinden. Bir commit'te değişen bir dosya tohum alınır; tahmin edilen etki kümesi aynı commit'te gerçekten değişen diğer dosyalarla kıyaslanır → precision@k, recall@k, MRR. Taban çizgileri: (a) yalnızca import grafı, (b) ağırlıksız erişilebilirlik (`ancestors`, rakiplerdeki "blast radius"), (c) ağırlıklı CIG. Ağırlıklı CIG'nin daha iyi olduğunu göstermek ana sonuç olur.
+2. **Güven paneli:** aynı ölçüm arayüzde, analiz edilen repo için: "Bu repoda etki tahmini: kesinlik %X, duyarlılık %Y (son N commit)".
+3. **Bileşen tespiti doğruluğu (RQ1):**
+   - Veri: **Train Ticket** (Java/Spring, ~40 mikroservis) — ReSSA ve LAAST makaleleriyle aynı benchmark; ek olarak 2–3 çok dilli açık kaynak proje.
+   - Uç noktalar ve istemci çağrıları için **ground truth** dosyası; precision/recall/F1. Kıyas: makalelerdeki %92–100 aralığı.
+4. **Çağrı grafı doğruluğu (RQ2):** rastgele 200 kenar örneklenir, elle doğru/yanlış etiketlenir → precision. Etiketleme için CSV üretilir.
+5. Sonuçlar `evaluation/` klasöründe tekrar üretilebilir betikler ve tablolar olarak.
 
-### Faz 8 — Tez yazımı ve sunum (paralel, son yoğunluk 25 May – teslim)
+**Çıktı:** RQ1–RQ3 tabloları, `POST /api/impact/accuracy`, arayüzde güven paneli.
+
+> 🟡 **Devam ediyor (18 Ara 2026).**
+> - **RQ3 ve güven paneli tamam:** `backend/app/impact/accuracy.py`, `POST /api/jobs/accuracy`, kenar çubuğunda "Tahmin güveni", etki raporunda risk sınıfı isabeti, `evaluation/impact_accuracy.py` (`--exact`: her commit ebeveyninin grafıyla).
+> - **İlk bulgu (Train Ticket, kesin mod, 40 commit / 284 sorgu):** risk sınıfları anlamlı ve sıralı (yüksek / orta / düşük riskli tahminlerin %18,4 / %14,1 / %5,5'i birlikte değişiyor). Elle seçilmiş ağırlıklar ağırlıksız erişilebilirlikten ayırt edilemiyor (P@1 23,2 / 23,9; MAP eşit). "Aynı klasör" tabanı önde (P@1 34,2), çünkü birlikte değişimin yalnızca %11'i etki yönünde; %29'u kardeş, %49'u bağsız dosyalarda. Hızlı modda (bugünkü grafla) graf yöntemleri daha kötü çıkıyor; tezde kesin mod esas alınmalı. Statik grafın davranışsal veriyle birleştirilmesi (Faz 9) ölçümle gerekçelendi. Ayrıntı: `evaluation/README.md`.
+> - **RQ2 tamam:** `evaluation/edge_precision.py` 280 kenarlık katmanlı örneklem (`evaluation/data/train-ticket/edges_sample.csv`), etiketlendi. Önce: `calls` %71,4 (142/199), `calls_api` %100 (50/50), `inherits` %100 (30/30). 57 yanlış çağrının 49'u alıcının türü dikkate alınmadığı için. Düzeltme: alıcı türüne dayalı çözümleme (`backend/app/laast/receivers.py`, analiz sürümü 4). Sonra (`edge_precision recheck`, aynı commit): `calls` **%92,7** (87,4–95,9); 142 doğru kenarın 140'ı kaldı, 57 yanlışın 46'sı gitti. Kalan yanlışların çoğu tür bilgisi olmayan JavaScript'te.
+> - **Kalan:** RQ1 ground truth (uç noktalar, istemci çağrıları); RQ3'ün 2–3 uzun geçmişli çok dilli repoda tekrarı.
+
+### Faz 8 — Ürün temeli
+
+Yerel klasör / özel repo / GitLab desteği, artımlı analiz (yalnızca değişen dosyalar), kalıcı iş kuyruğu, `codemap` CLI, ön yüz testleri (Vitest + Playwright), tür denetimi, mimari karar kayıtları (`docs/adr/`), CodeMap'in kendi `architecture.yml`'i.
+
+### Faz 9 — Derin analiz
+
+Git davranışsal katman: değişim sıklığı, birlikte değişen dosyalar, **gizli bağımlılıklar** (birlikte değişen ama statik bağı olmayan), sahiplik ve önerilen gözden geçirenler. CIG ağırlıklarının birlikte değişim verisinden kalibrasyonu. **Kolon düzeyinde veri soy ağacı** (kolon → ORM alanı → DTO → JSON → ön yüz). Ölü kod, test boşluğu.
+
+### Faz 10 — Sözleşmeler ve entegrasyon
+
+Koddan OpenAPI üretimi ve iki commit arasında sözleşme farkı; PR botu / GitHub Action ve kalite kapısı; SARIF çıktısı; MCP sunucusu; "ya şöyle yapsaydım?" simülatörü (sil / yeniden adlandır / imza değiştir).
+
+### Faz 11 — Arayüz 2.0
+
+Semantik yakınlaştırma, büyük graflar için WebGL, ek görünümler (servis haritası / C4, bağımlılık matrisi, 3B kod şehri, Sankey), kod görüntüleyici, etki dalgası animasyonu, komut paleti, iki commit karşılaştırma katmanı, zaman makinesi, karanlık tema, Türkçe/İngilizce, demo modu.
+
+### Faz 12 — Genişletilmiş değerlendirme
+
+1. **Hata toleransı (RQ4):** dosyalara yapay sözdizimi hataları enjekte edilir; çıkarılan düğüm/kenar oranının ne kadar korunduğu ölçülür.
+2. **Başarım (RQ5):** 1K / 10K / 100K+ satır projelerde süre ve bellek; dil başına dağılım; artımlı analizin kazancı.
+3. **Rakip kıyası:** aynı commit'lerde ağırlıksız blast radius araçları ile CIG; Train Ticket üzerinde mimari geri kazanım çalışmalarının ölçütleriyle uç nokta tespiti.
+4. 5–8 kişilik kullanıcı çalışması: "Bu değişiklik neyi etkiler?" sorusunu araçla / araçsız cevaplama süresi ve doğruluğu (CodEx'teki gibi).
+
+### Faz 13 — Tez yazımı ve sunum (her fazın sonunda taslak)
 
 Yazımı sona bırakmayın; her fazın sonunda ilgili bölümün taslağını yazın.
 
 | Tez bölümü | Beslendiği faz |
 |---|---|
 | 1. Giriş, problem (drift, rework) | Sunum slayt 2–3 (hazır) |
-| 2. Literatür (20 kaynak, tablo hazır) | Kaynak tablosu → karşılaştırma tablosuna çevir: "LAAST mı? DB? Diller arası? Etki analizi?" sütunlarıyla, son satır CodeMap |
-| 3. Yöntem: LAAST şeması, kurallar, DB çıkarımı | Faz 1–3 |
-| 4. Uygulama: mimari, Neo4j, API, arayüz | Faz 4, 6 |
-| 5. CIG ve metrikler (formüller) | Faz 5 |
-| 6. Değerlendirme (RQ1–RQ5) | Faz 7 |
+| 2. Literatür ve araç karşılaştırması | Kaynak tablosu + [VIZYON.md](VIZYON.md) §1; sütunlar: diller arası, DB, kolon düzeyi, ağırlıklı etki, sözleşme, davranışsal veri, ölçülmüş doğruluk, CI; son satır CodeMap |
+| 3. Yöntem: LAAST şeması, kurallar, DB çıkarımı | Faz 1–3, 9 |
+| 4. Uygulama: mimari, Neo4j, API, arayüz | Faz 4, 6, 8, 10, 11 |
+| 5. CIG ve metrikler (formüller) | Faz 5, 9 |
+| 6. Değerlendirme (RQ1–RQ5) | Faz 7, 12 |
 | 7. Sınırlılıklar ve ileri çalışma | §4'teki kapsam dışı maddeler |
 
-Sunum için 5 dakikalık **canlı demo senaryosu**: tablo kolonunu değiştir → diff ver → ön yüzdeki etkilenen bileşene kadar kırmızı yol + risk skoru.
+Sunum için 5 dakikalık **canlı demo senaryosu**: tablo kolonunu değiştir → diff ver → ön yüzdeki etkilenen bileşene kadar kırmızı yol + risk skoru + güven paneli.
 
 ---
 
 ## 4. Kapsam önerisi
 
-**Zorunlu (tezin iddiası bunlara dayanıyor):** Faz 0, 1, 2, 3, 5, 7.
+**Zorunlu (tezin iddiası bunlara dayanıyor):** Faz 0, 1, 2, 3, 5, 7, 12.
 **Güçlü tavsiye:** Faz 4 (Neo4j sunumda açıkça vaat edildi), Faz 6'nın asenkron iş + hiyerarşik görünüm kısımları.
 
 **İleri çalışmaya bırakılması önerilenler** (sunumda anılıyor ama tek kişilik bitirme projesi için ağır):
@@ -351,10 +379,8 @@ Bu maddeler tezin "Sınırlılıklar ve İleri Çalışmalar" bölümünde, ilgi
 
 ---
 
-## 6. Bu hafta yapılacaklar
+## 6. Sıradaki adımlar
 
-1. Commit edilmemiş değişiklikleri commit'le.
-2. `.venv` kur, testleri yeşile çek, `pytest` ekle.
-3. README yaz.
-4. LAAST şemasını (`laast/model.py`) kâğıt üzerinde çiz, danışmana göster.
-5. Train Ticket reposunu indirip yapısını incele (Faz 2 ve 7 için).
+1. Faz 7: etki isabeti ölçümü ve güven paneli.
+2. Faz 7: Train Ticket için uç nokta ground truth'u ve kenar etiketleme örneklemi.
+3. Her faz sonunda ilgili tez bölümünün taslağı.

@@ -323,6 +323,17 @@ adları, nesnenin türü bilinmiyorsa artık projedeki aynı adlı bir metoda
 bağlanmıyor (sınıf adıyla yapılan `Settings.get()` çağrıları bağlanmaya devam
 ediyor). Bu sahte bağlar risk sıralamasını ve döngüleri bozuyordu.
 
+Üçüncü düzeltme (Faz 7, `backend/app/laast/receivers.py`): çağrılar alıcının
+bildirilen türüne göre çözülür. `Config c; c.getName()` artık görünür
+dosyalardaki her `getName`'e değil yalnızca `Config`'in (üst ve alt türleri
+dahil) metoduna bağlanır; `RestTemplateBuilder.build()` gibi proje dışı türdeki
+çağrılar hiç bağlanmaz. Tür; yerel değişken, parametre ve alan bildirimlerinden,
+`this` / `super` / `new X()` ifadelerinden ve zincirlerden (dönüş türü, enum
+sabiti, Lombok `getX()`) çıkarılır. Train Ticket'ta elle etiketlenmiş
+örneklemde `calls` kesinliği %71,4'ten %92,7'ye çıktı (RQ2,
+`evaluation/README.md`). Analiz sürümü 4'e yükseldi; kayıtlı snapshot'lar ilk
+istekte yeniden analiz edilir.
+
 ### Arayüz ve uzun işler
 
 - **Arka planda analiz:** analiz ve değişiklik etkisi iş olarak çalışır.
@@ -341,6 +352,17 @@ ediyor). Bu sahte bağlar risk sıralamasını ve döngüleri bozuyordu.
   sorguları kenar çubuğundan çalıştırılabilir.
 - **Rapor:** analiz ve etki sonuçları tek sayfalık HTML (tarayıcıdan PDF
   olarak yazdırılabilir) ya da JSON olarak indirilir.
+
+### Tahmin güveni (Faz 7)
+
+Kenar çubuğundaki "Tahmin güveni" paneli, etki tahminini reponun kendi commit
+geçmişiyle sınar: bir dosya değiştiğinde aynı commit'te değişen diğer
+dosyaları ne kadar doğru buluyor? CodeMap'in ağırlıklı etkisi; ağırlıksız
+erişilebilirlik, yalnızca import grafı ve "aynı klasör" taban çizgileriyle aynı
+sorgularda karşılaştırılır. Risk sınıflarının isabeti ("yüksek riskli
+tahminlerin %13,6'sı gerçekten değişti") değişiklik etkisi raporunda da
+gösterilir. Yöntem, Train Ticket sonuçları ve tez betikleri:
+[evaluation/README.md](evaluation/README.md).
 
 ## Kurulum
 
@@ -410,7 +432,10 @@ Tarayıcıda <http://localhost:5173> adresini açın. Vite, `/api` isteklerini
 
 `target_node` boş bırakılırsa tüm graf döner; doluysa yalnızca o düğüm ve ona
 bağımlı olanlar kalır. `"refresh": true` önbelleği yok sayar ve repoyu
-yeniden ayrıştırır. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
+yeniden ayrıştırır. `"ref"` (dal, etiket ya da commit) verilirse varsayılan dal
+yerine o analiz edilir; bulunamazsa `404`. Analiz edilen dalda desteklenen dilde
+hiç dosya yoksa yanıttaki `notice` alanı bunu söyler ve kod içeren dalları
+(`branches`: ad ve kaynak dosya sayısı) önerir. Yanıttaki `api` alanı uç noktaları, istemci çağrılarını
 (bağlandıkları uç noktalarla), veri varlıklarını ve özet sayıları içerir.
 `database` alanı tabloları (kolonlarıyla), yabancı anahtarları ve kodun
 tablolara erişimlerini içerir. Hata kodları: `400` geçersiz adres, `404` düğüm yok,
@@ -427,6 +452,7 @@ Uzun süren işler için aynı istekler iş olarak da gönderilebilir:
 | `POST /api/jobs/analyze` | `/api/analyze` gövdesi; `202` ve iş bilgisi döner. Aynı repo için çalışan bir iş varsa o döner |
 | `POST /api/jobs/impact` | `/api/impact` gövdesi (`base` ya da `pr` zorunlu) |
 | `GET /api/jobs/{id}` | Durum (`queued` / `running` / `done` / `failed` / `cancelled`), aşama, ilerleme, hata ve bittiğinde sonuç |
+| `POST /api/jobs/accuracy` | `{"repo_url", "commit_sha"?, "commits"?}`: etki tahmininin geçmişle ölçülmesi (güven paneli); eşzamanlı sürümü `POST /api/impact/accuracy` |
 | `DELETE /api/jobs/{id}` | İşi iptal eder (bir sonraki aşama ya da dosyada durur) |
 | `GET /api/jobs/{id}/report?format=html\|json` | Biten işin raporu |
 
@@ -477,5 +503,6 @@ Tamamlananlar: temel altyapı (Faz 0), LAAST ara temsili (Faz 1), uç nokta
 tespiti ve diller arası API bağları (Faz 2), veritabanı şeması çıkarımı (Faz 3),
 Neo4j ve commit bazlı geçmiş (Faz 4), ağırlıklı etki grafı, metrikler ve mimari
 sapma (Faz 5), arka plan işleri, gruplu görünüm ve raporlar (Faz 6).
-Planlanan çalışmalar (değerlendirme, tez yazımı) için
+Devam eden: ölçüm altyapısı ve tahmin güveni (Faz 7). Sonraki fazlar ve rakip
+araştırması için [docs/VIZYON.md](docs/VIZYON.md), ayrıntılı plan için
 [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.
