@@ -337,12 +337,22 @@ class LanguageAdapter:
         qualifier, name = callee
         if IDENTIFIER_RE.match(name):
             args = self.arguments(self.call_arguments_node(node), ctx)
-            if not any(a.is_string or has_literal(a.value) for a in args):
+            keep = any(a.is_string or has_literal(a.value) for a in args)
+            if not keep and not self._uses_constant(args, scope, ctx):
                 # bellek: yalnızca string içeren çağrıların argümanlarını sakla
-                # ("/api/x", "http://host/" + id, { method: "POST" } ...)
+                # ("/api/x", "http://host/" + id, { method: "POST" } ...) ve string
+                # değişken geçirilenleri (String url = base + "/api"; exchange(url, ...))
                 args = []
             self._add_ref(scope, RefKind.CALL, name, node, qualifier=qualifier, arguments=args)
         return scope
+
+    @staticmethod
+    def _uses_constant(args: list[LArgument], scope: Scope, ctx: FileContext) -> bool:
+        """Argümanlardan biri doğrudan string atanmış bir değişken mi?"""
+        names = {a.value.strip() for a in args if IDENTIFIER_RE.match(a.value.strip())}
+        if not names:
+            return False
+        return any(c.name in names for c in (*scope.container.constants, *ctx.module.constants))
 
     def handle_new(self, node: Node, ctx: FileContext, scope: Scope) -> Scope:
         # JS/TS: new Foo()  ("constructor" alanı) — C#/Java: new Foo()  ("type" alanı)

@@ -242,6 +242,57 @@ class FrameworkTests(unittest.TestCase):
         })
 
 
+class ClientPathTests(unittest.TestCase):
+    """RQ1'de kaçırılan istemci çağrısı desenleri."""
+
+    def calls(self, files):
+        return {(c.method, c.path) for c in detect_in(files).client_calls}
+
+    def test_url_built_in_local_variable(self):
+        self.assertEqual(self.calls({"S.java": """
+            public class S {
+                public Object all(String id) {
+                    String base = getServiceUrl("ts-station-service");
+                    String stations = base + "/api/v1/stationservice/stations";
+                    restTemplate.exchange(stations, HttpMethod.GET, null, Object.class);
+                    return restTemplate.exchange(stations + "/" + id, HttpMethod.DELETE, null, Object.class);
+                }
+                public Object other() {
+                    String stations = "/api/v1/other";   // başka fonksiyonun değişkeni karışmaz
+                    return restTemplate.getForObject(stations, Object.class);
+                }
+            }
+        """}), {("GET", "/api/v1/stationservice/stations"), ("DELETE", "/api/v1/stationservice/stations/{}"),
+                ("GET", "/api/v1/other")})
+
+    def test_adjacent_variables_form_one_segment(self):
+        self.assertEqual(paths.normalize("/api/trips/{}{}"), "/api/trips/{}")
+
+    def test_angular_http(self):
+        self.assertEqual(self.calls({"a.js": """
+            app.controller("c", function ($scope, $http) {
+                $http({ method: "delete", url: "/api/v1/configs/" + id, headers: {} });
+                $http.get("/api/v1/configs");
+            });
+        """}), {("DELETE", "/api/v1/configs/{}"), ("GET", "/api/v1/configs")})
+
+    def test_node_bin_is_parsed_but_dotnet_bin_is_not(self):
+        components = detect_in({
+            "office/bin/router.js": "router.get('/getAll', function (req, res) {});\n",
+            "office/app.js": "var router = require('./bin/router');\napp.use('/office', router);\n",
+            "api/bin/Debug/Gen.cs": "class Gen { [HttpGet(\"/gen\")] public void G() {} }\n",
+        })
+        # app.use('/office', router) önek verir; .NET derleme çıktısı okunmaz
+        self.assertEqual(endpoints_of(components), {("GET", "/office/getAll")})
+
+    def test_express_mount_with_es_import(self):
+        components = detect_in({
+            "routes/users.js": "router.post('/:id', (req, res) => {});\nexport default router;\n",
+            "app.js": "import users from './routes/users';\napp.use('/api/users', users);\n",
+        })
+        self.assertEqual(endpoints_of(components), {("POST", "/api/users/{id}")})
+
+
 class PolyglotTests(unittest.TestCase):
     """Aynı sistemin dört dilde yazılmış servisleri ve TypeScript ön yüzü."""
 

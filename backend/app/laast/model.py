@@ -102,6 +102,7 @@ class LImport:
     raw: str                    # kaynaktaki metin: "./models", "pkg.models", "Shop.Domain"
     target: str | None = None   # proje içindeki dosya kimliği; dış paketlerde None
     line: int = 0
+    alias: str = ""             # bağlandığı ad: const router = require('./router') -> "router"
 
 
 @dataclass(kw_only=True)

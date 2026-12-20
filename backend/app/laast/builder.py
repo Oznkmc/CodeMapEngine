@@ -13,9 +13,12 @@ from backend.app.progress import AnalysisLimitError, report
 SKIP_DIRS = {
     "node_modules", ".git", "dist", "build", "coverage",
     "__pycache__", ".venv", "venv", ".next",
-    "bin", "obj",           # .NET derleme çıktıları
     "target", ".gradle",    # Maven / Gradle derleme çıktıları
 }
+# .NET derleme çıktıları; Node projelerinde bin/ kaynak kod da olabilir
+# (Express: bin/www, bin/router.js), bu yüzden yalnızca derleme izi varsa atlanır
+BUILD_OUTPUT_DIRS = {"bin", "obj"}
+BUILD_OUTPUT_MARKERS = (".dll", ".pdb", ".exe", ".cache", ".assets.json")
 
 # Bundle/minify dosyalarını elemek için üst boyut sınırı (bayt)
 MAX_FILE_SIZE = 500_000
@@ -39,9 +42,21 @@ def language_for(file_name: str) -> str | None:
     return LANGUAGES.get(os.path.splitext(lower)[1])
 
 
+def _is_build_output(path: str) -> bool:
+    """bin/, obj/: .NET çıktısı mı (Debug/Release klasörü ya da .dll / .pdb)?"""
+    if os.path.basename(path) not in BUILD_OUTPUT_DIRS:
+        return False
+    try:
+        entries = os.listdir(path)
+    except OSError:
+        return True
+    return any(e in {"Debug", "Release"} or e.lower().endswith(BUILD_OUTPUT_MARKERS) for e in entries)
+
+
 def iter_source_files(dir_path: str) -> Iterator[tuple[str, str]]:
     for root, dirs, files in os.walk(dir_path):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)  # bu klasörlere hiç girme
+        dirs[:] = sorted(d for d in dirs  # bu klasörlere hiç girme
+                         if d not in SKIP_DIRS and not _is_build_output(os.path.join(root, d)))
         for name in sorted(files):
             lang = language_for(name)
             if lang is None:

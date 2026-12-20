@@ -149,10 +149,14 @@ class JavaScriptAdapter(LanguageAdapter):
             args = node.child_by_field_name("arguments")
             if args is not None and args.named_child_count == 1 and args.named_children[0].type == "string":
                 raw = ctx.text(args.named_children[0])
+                declarator = node.parent
+                name = declarator.child_by_field_name("name") if declarator is not None \
+                    and declarator.type == "variable_declarator" else None
                 ctx.module.imports.append(LImport(
                     raw=raw.strip("'\"`"),
                     target=self._import_target(ctx, raw),
                     line=node.start_point[0] + 1,
+                    alias=ctx.text(name) if name is not None and name.type == "identifier" else "",
                 ))
             return scope
         return super().handle_call(node, ctx, scope)
@@ -175,10 +179,14 @@ class JavaScriptAdapter(LanguageAdapter):
         source_node = node.child_by_field_name("source")
         if source_node is not None:
             raw = ctx.text(source_node)
+            clause = next((c for c in node.named_children if c.type == "import_clause"), None)
+            default = next((c for c in clause.named_children if c.type == "identifier"), None) \
+                if clause is not None else None
             ctx.module.imports.append(LImport(
                 raw=raw.strip("'\"`"),
                 target=self._import_target(ctx, raw),
                 line=node.start_point[0] + 1,
+                alias=ctx.text(default) if default is not None else "",  # import users from './users'
             ))
         return scope
 

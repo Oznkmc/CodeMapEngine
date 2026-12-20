@@ -38,6 +38,17 @@
   path: [0]
   path_pattern: 'url\s*:\s*(?P<path>[^,}\n]+)'
 
+- id: angular-http
+  framework: AngularJS
+  kind: client
+  languages: [javascript, typescript, tsx]
+  target: call
+  call: '\$http'
+  qualifier: ''
+  method: GET
+  method_pattern: 'method\s*:\s*["''`](?P<method>\w+)'
+  path_pattern: 'url\s*:\s*(?P<path>[^,}\n]+)'
+
 - id: jquery-ajax
   framework: jQuery
   kind: client

@@ -334,6 +334,14 @@ sabiti, Lombok `getX()`) çıkarılır. Train Ticket'ta elle etiketlenmiş
 `evaluation/README.md`). Analiz sürümü 4'e yükseldi; kayıtlı snapshot'lar ilk
 istekte yeniden analiz edilir.
 
+Dördüncü düzeltme (Faz 7, RQ1): istemci çağrısının yolu önce yerel bir
+değişkende kuruluyorsa (`String url = base + "/api/v1/users"; exchange(url, ...)`)
+değişkenin değeri kullanılır; AngularJS `$http({method, url})` çağrıları
+tanınır; `bin/` klasörü yalnızca .NET derleme çıktısıysa atlanır; Express'te
+`app.use('/office', router)` ile bağlanan dosyadaki rotalar öneki alır. Train
+Ticket'ta istemci çağrısı duyarlılığı %70,9'dan %86,9'a, uç nokta duyarlılığı
+%96,7'den %99,3'e çıktı; kesinlik ikisinde de %100 (analiz sürümü 5).
+
 ### Arayüz ve uzun işler
 
 - **Arka planda analiz:** analiz ve değişiklik etkisi iş olarak çalışır.

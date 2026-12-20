@@ -33,6 +33,11 @@ _COLON_PARAM_RE = re.compile(r"^:(\w+)\??$")           # Express/Nest: :id
 _BRACE_RE = re.compile(r"\{[^}]*\}")
 
 
+def literal_spans(text: str) -> list[tuple[int, int]]:
+    """Metindeki dize sabitlerinin (başlangıç, bitiş) konumları."""
+    return [m.span() for m in _LITERAL_RE.finditer(text)]
+
+
 def literal_text(value: str, is_string: bool) -> str | None:
     """Bir argümanın yol olarak okunabilecek metni.
 
@@ -78,7 +83,11 @@ def normalize(raw: str) -> str:
         if not segment:
             continue
         colon = _COLON_PARAM_RE.match(segment)
-        segments.append("{" + colon.group(1) + "}" if colon else segment)
+        if colon:
+            segment = "{" + colon.group(1) + "}"
+        elif segment.startswith(VAR + VAR):  # type + "" + number: art arda iki değişken tek parça
+            segment = re.sub(r"^(\{\})+", VAR, segment)
+        segments.append(segment)
     return "/" + "/".join(segments)
 
 

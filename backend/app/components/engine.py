@@ -39,6 +39,7 @@ from backend.app.laast.model import (
 )
 
 ANY = "ANY"
+JS_LANGUAGES = frozenset({"javascript", "typescript", "tsx"})
 VERB_RE = re.compile(r"\b(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\b", re.I)
 
 
@@ -97,7 +98,45 @@ def _split_args(args: list[LArgument]) -> tuple[list[LArgument], dict[str, LArgu
     return positional, named
 
 
-def _pick_path(rule: Rule, args: list[LArgument]) -> str | None:
+_IDENT_RE = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$]|\s*\()")
+
+
+def expand_constants(text: str, constants: dict[str, LArgument], depth: int = 3) -> str:
+    """Yoldaki yerel string değişkenleri değerleriyle değiştirir:
+
+        String url = base + "/api/v1/users";   restTemplate.exchange(url + "/" + id, ...)
+        -> base + "/api/v1/users" + "/" + id
+
+    Dize sabitlerinin içi ve çağrılar (``getUrl()``) değiştirilmez; değişken
+    birden çok kez atanıyorsa ilk bildirimi kullanılır.
+    """
+    if not constants:
+        return text
+    for _ in range(depth):
+        parts, cursor, changed = [], 0, False
+        for literal in [*paths.literal_spans(text), None]:
+            end = literal[0] if literal else len(text)
+
+            def substitute(m: re.Match) -> str:
+                nonlocal changed
+                value = constants.get(m.group(1))
+                if value is None:
+                    return m.group(0)
+                changed = True
+                return f'"{value.value}"' if value.is_string else value.value
+
+            parts.append(_IDENT_RE.sub(substitute, text[cursor:end]))
+            if literal:
+                parts.append(text[literal[0]:literal[1]])
+                cursor = literal[1]
+        text = "".join(parts)
+        if not changed:
+            break
+    return text
+
+
+def _pick_path(rule: Rule, args: list[LArgument],
+               constants: dict[str, LArgument] | None = None) -> str | None:
     positional, named = _split_args(args)
     for spec in rule.path:
         if isinstance(spec, int):
@@ -105,14 +144,15 @@ def _pick_path(rule: Rule, args: list[LArgument]) -> str | None:
         else:
             arg = named.get(spec)
         if arg is not None:
-            text = paths.literal_text(arg.value, arg.is_string)
+            value = arg.value if arg.is_string or not constants else expand_constants(arg.value, constants)
+            text = paths.literal_text(value, arg.is_string)
             if text is not None:
                 return text
     if rule.path_pattern is not None:
         # $.ajax({ type: "post", url: "/api/x/" + id })
         m = rule.path_pattern.search(" ".join(a.value for a in args))
         if m:
-            return paths.literal_text(m.group("path"), False)
+            return paths.literal_text(expand_constants(m.group("path"), constants or {}), False)
     return None
 
 
@@ -216,6 +256,7 @@ class ComponentDetector:
     def detect(self, project: LProject) -> Components:
         result = Components()
         endpoint_ids: dict[str, Endpoint] = {}
+        mounts = self._mount_prefixes(project)
 
         def add_endpoint(module, method, path, handler, rule, line):
             path = paths.normalize(path)
@@ -254,18 +295,47 @@ class ComponentDetector:
                 for method in methods:
                     add_endpoint(module, method, full, symbol.id, rule, line)
 
+            module_constants = {c.name: c.value for c in module.constants}
             for container in iter_containers(module):
+                constants = module_constants
+                if container is not module and container.constants:
+                    # aynı adın ilk bildirimi kalır
+                    constants = {**module_constants,
+                                 **{c.name: c.value for c in reversed(container.constants)}}
                 for ref in container.references:
-                    if self._call_endpoint(module, container.id, ref, add_endpoint):
+                    mount = mounts.get(module.id, "")
+                    if self._call_endpoint(module, container.id, ref, add_endpoint, mount):
                         continue
-                    call = self._client_call(module, container.id, ref)
+                    call = self._client_call(module, container.id, ref, constants)
                     if call is not None:
                         result.client_calls.append(call)
 
         _link_calls(result)
         return result
 
-    def _call_endpoint(self, module, container_id, ref, add_endpoint) -> bool:
+    @staticmethod
+    def _mount_prefixes(project: LProject) -> dict[str, str]:
+        """Express: app.use('/office', router) + const router = require('./bin/router')
+        -> {"bin/router.js": "/office"}. Rotaları başka dosyada tanımlanan
+        yönlendiricilere bağlandıkları yolun öneki verilir."""
+        prefixes: dict[str, str] = {}
+        for module in project.modules:
+            if module.language not in JS_LANGUAGES:
+                continue
+            targets = {i.alias: i.target for i in module.imports if i.alias and i.target}
+            if not targets:
+                continue
+            for container in iter_containers(module):
+                for ref in container.references:
+                    if ref.kind != RefKind.CALL or ref.name != "use" or len(ref.arguments) < 2:
+                        continue
+                    first, second = ref.arguments[0], ref.arguments[1]
+                    target = targets.get(second.value.strip())
+                    if target and first.is_string and first.value.startswith("/"):
+                        prefixes.setdefault(target, first.value)
+        return prefixes
+
+    def _call_endpoint(self, module, container_id, ref, add_endpoint, mount: str = "") -> bool:
         """router.get("/x", handler), app.MapGet("/x", ...)"""
         for rule in self.rules("endpoint", "call", module.language):
             groups = _match_call(rule, ref)
@@ -274,17 +344,19 @@ class ComponentDetector:
             path = _pick_path(rule, ref.arguments)
             if path is None or (rule.path_starts_with_slash and not path.startswith("/")):
                 continue
+            if mount:
+                path = paths.join(mount, path)
             for method in _methods(rule, groups, ref.arguments):
                 add_endpoint(module, method, path, container_id, rule, ref.line)
             return True
         return False
 
-    def _client_call(self, module, container_id, ref) -> ClientCall | None:
+    def _client_call(self, module, container_id, ref, constants=None) -> ClientCall | None:
         for rule in self.rules("client", "call", module.language):
             groups = _match_call(rule, ref)
             if groups is None:
                 continue
-            raw = _pick_path(rule, ref.arguments)
+            raw = _pick_path(rule, ref.arguments, constants)
             if raw is None or not paths.looks_like_path(raw):
                 continue
             return ClientCall(
