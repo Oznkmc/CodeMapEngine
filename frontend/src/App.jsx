@@ -7,7 +7,7 @@ import DetailsPanel from './components/DetailsPanel.jsx';
 import GraphCanvas from './components/GraphCanvas.jsx';
 import ImpactReport from './components/ImpactReport.jsx';
 import { FitIcon } from './components/icons.jsx';
-import { EmptyState, LoadingOverlay } from './components/Overlays.jsx';
+import { EmptyState, LoadingOverlay, NoSourcesState } from './components/Overlays.jsx';
 import SearchBox from './components/SearchBox.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import { toFlow } from './graph/flow.js';
@@ -35,6 +35,7 @@ const toggled = (set, value) => {
 function Workspace() {
   // Analiz
   const [repoUrl, setRepoUrl] = useState('');
+  const [branch, setBranch] = useState(''); // dal / etiket / commit; boşsa varsayılan dal
   const [targetNode, setTargetNode] = useState('');
   const [loading, setLoading] = useState(null); // null | 'analyze' | 'impact'
   const [startedAt, setStartedAt] = useState(0);
@@ -44,6 +45,7 @@ function Workspace() {
   const [compareError, setCompareError] = useState('');
   const [report, setReport] = useState(null); // değişiklik etkisi raporu
   const [showReport, setShowReport] = useState(false);
+  const [accuracy, setAccuracy] = useState(null); // güven paneli: geçmişle ölçülen isabet
   const [model, setModel] = useState(null);
   const [repoLabel, setRepoLabel] = useState('');
 
@@ -173,18 +175,20 @@ function Workspace() {
   };
   const cancelJob = () => abortRef.current?.abort();
 
-  const analyze = async (url = repoUrl) => {
+  const analyze = async (url = repoUrl, ref = branch) => {
     const repo = url.trim();
+    const gitRef = ref.trim();
     if (!repo) {
       setError('Lütfen bir GitHub repo adresi girin.');
       return;
     }
     setRepoUrl(repo);
+    setBranch(gitRef);
     setError('');
     const options = startJob('analyze');
     const controller = abortRef.current;
     try {
-      const next = buildModel(await analyzeRepo(repo, targetNode.trim(), options));
+      const next = buildModel(await analyzeRepo(repo, targetNode.trim(), options, gitRef));
       const focusFiles = Array.from(next.focusIds).map((id) => next.nodes.get(id).file);
       // Diller arası API bağı olan dosyalar açık başlar: çağıran ve uç noktayı tanımlayan
       const apiFiles = next.edges
@@ -204,7 +208,7 @@ function Workspace() {
       setCompareError('');
       setSelectedId(next.focusIds.size === 1 ? Array.from(next.focusIds)[0] : null);
       setModel(next);
-      setRepoLabel(repoLabelOf(repo));
+      setRepoLabel(gitRef ? `${repoLabelOf(repo)} @ ${gitRef}` : repoLabelOf(repo));
       requestFit([]);
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message || 'Bir hata oluştu.');
@@ -289,6 +293,8 @@ function Workspace() {
       <Sidebar
         repoUrl={repoUrl}
         setRepoUrl={setRepoUrl}
+        branch={branch}
+        setBranch={setBranch}
         targetNode={targetNode}
         setTargetNode={setTargetNode}
         onAnalyze={() => analyze()}
@@ -299,6 +305,8 @@ function Workspace() {
         filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly }}
         actions={actions}
         impactProps={impactProps}
+        accuracy={accuracy}
+        setAccuracy={setAccuracy}
         hasImpact={!!impact}
         hiddenFiles={view?.hiddenFiles ?? 0}
         onSelect={selectAndReveal}
@@ -342,7 +350,11 @@ function Workspace() {
             layoutKey={layout}
             pending={layoutPending}
           />
-          {!model && !loading && <EmptyState onExample={(url) => analyze(url)} disabled={!!loading} />}
+          {!model && !loading && <EmptyState onExample={(url) => analyze(url, '')} disabled={!!loading} />}
+          {model?.notice && !loading && (
+            <NoSourcesState notice={model.notice} branch={model.snapshot?.ref || ''}
+              onPickBranch={(name) => analyze(repoUrl, name)} disabled={!!loading} />
+          )}
           {loading && <LoadingOverlay startedAt={startedAt} kind={loading} job={job} onCancel={cancelJob} />}
           {model && !impact && flow.nodes.length > 0 && (
             <div className="cm-canvas-hint">Bir yapıya tıklayın: onu değiştirmenin neleri etkileyeceği görünür.</div>
@@ -366,6 +378,7 @@ function Workspace() {
           key={report.jobId}
           report={report}
           model={model}
+          accuracy={accuracy?.repo === report.repo ? accuracy : null}
           onSelect={selectAndReveal}
           onClose={() => setShowReport(false)}
         />

@@ -47,6 +47,9 @@ STAGES = {
     "metrics": "Metrikler hesaplanıyor",
     "diff": "Değişiklikler eşleniyor",
     "impact": "Etki yayılıyor",
+    "history": "Commit geçmişi okunuyor",
+    "evaluate": "Tahminler geçmişle sınanıyor",
+    "branches": "Kod içeren dallar aranıyor",
     "done": "Tamamlandı",
 }
 

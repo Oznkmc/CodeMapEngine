@@ -65,8 +65,8 @@ export async function runJob(kind, body, { onProgress, onStart, signal } = {}) {
   return { ...job.result, jobId: job.id };
 }
 
-export const analyzeRepo = (repoUrl, targetNode, options) =>
-  runJob('analyze', { repo_url: repoUrl, target_node: targetNode }, options);
+export const analyzeRepo = (repoUrl, targetNode, options, ref = '') =>
+  runJob('analyze', { repo_url: repoUrl, target_node: targetNode, ref }, options);
 
 export const compareCommits = ({ repoUrl, base, head, pr }, options) =>
   runJob('impact', {
@@ -76,6 +76,10 @@ export const compareCommits = ({ repoUrl, base, head, pr }, options) =>
     pr: pr === '' || pr === undefined || pr === null ? null : Number(pr),
     limit: 500
   }, options);
+
+/** Etki tahminini reponun commit geçmişiyle sınar (güven paneli). */
+export const measureAccuracy = ({ repoUrl, commitSha, commits = 1000 }, options) =>
+  runJob('accuracy', { repo_url: repoUrl, commit_sha: commitSha || '', commits }, options);
 
 export const reportUrl = (jobId, format = 'html') => `/api/jobs/${jobId}/report?format=${format}`;
 

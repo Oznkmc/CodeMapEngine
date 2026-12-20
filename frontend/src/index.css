@@ -529,3 +529,21 @@ select.cm-input { appearance: auto; }
 .cm-diff-file .cm-link-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .cm-diff table { min-width: 680px; }
 .cm-diff td { text-overflow: clip; }
+
+/* Faz 7: tahmin güveni */
+.cm-confidence-progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.cm-confidence-headline { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.cm-confidence-headline strong { font-size: 15px; }
+.cm-confidence-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cm-confidence-table th, .cm-confidence-table td { padding: 5px 4px; text-align: right; border-bottom: 1px solid var(--border); }
+.cm-confidence-table th:first-child, .cm-confidence-table td:first-child { text-align: left; }
+.cm-confidence-table th { font-weight: 500; color: var(--muted); cursor: help; }
+.cm-confidence-table tr.is-ours td { font-weight: 600; }
+.cm-confidence-sub { margin: 12px 0 6px; font-size: 12px; font-weight: 500; }
+.cm-stackbar { display: flex; height: 8px; overflow: hidden; border-radius: 4px; background: var(--border); }
+.cm-stackbar span { min-width: 2px; }
+.cm-legend-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 8px 0; padding: 0; list-style: none; font-size: 12px; }
+.cm-legend-list li { display: flex; align-items: center; gap: 6px; cursor: help; }
+.cm-legend-value { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cm-confidence-foot { margin-top: 8px; }
+.cm-report-confidence { margin: 10px 0 0; }

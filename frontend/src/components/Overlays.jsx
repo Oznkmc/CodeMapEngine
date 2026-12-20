@@ -3,10 +3,10 @@ import { EXAMPLE_REPOS } from '../theme.js';
 
 // İşin aşamaları (sunucudaki jobs.STAGES) -> ekrandaki adımlar
 const ANALYZE_STEPS = [
-  { title: 'Repo indiriliyor', sub: 'GitHub’dan yalnızca son commit klonlanır', stages: ['queued', 'remote', 'clone', 'cache'] },
+  { title: 'Repo indiriliyor', sub: 'GitHub’dan yalnızca son commit klonlanır', stages: ['queued', 'remote', 'clone', 'checkout', 'cache'] },
   { title: 'Kod ayrıştırılıyor', sub: 'Her dosya Tree-sitter ile LAAST’a çevrilir', stages: ['scan', 'parse'] },
   { title: 'Graf kuruluyor', sub: 'Çağrılar, uç noktalar ve tablolar bağlanır', stages: ['link', 'components', 'graph', 'save'] },
-  { title: 'Metrikler hesaplanıyor', sub: 'Karmaşıklık, kuplaj, döngüler, modül kümeleri', stages: ['metrics', 'done'] }
+  { title: 'Metrikler hesaplanıyor', sub: 'Karmaşıklık, kuplaj, döngüler, modül kümeleri', stages: ['metrics', 'branches', 'done'] }
 ];
 const IMPACT_STEPS = [
   { title: 'Geçmiş indiriliyor', sub: 'Dosya içerikleri olmadan, yalnızca commit geçmişi', key: 'clone' },
@@ -51,6 +51,37 @@ export function EmptyState({ onExample, disabled }) {
           <li><strong>Dosyayı aç</strong> İçindeki sınıf ve fonksiyonlar görünür.</li>
           <li><strong>Seç</strong> Etkilenen yapılar kırmızıyla işaretlenir.</li>
         </ol>
+      </div>
+    </div>
+  );
+}
+
+// Grafta hiç düğüm yok: desteklenen dilde dosya bulunamadı. Kod başka dallardaysa önerilir.
+export function NoSourcesState({ notice, branch, onPickBranch, disabled }) {
+  const exts = (notice.extensions || []).join(' ');
+  return (
+    <div className="cm-overlay cm-empty-state">
+      <div className="cm-empty-card">
+        <h1>Bu dalda analiz edilecek kod yok</h1>
+        <p>
+          {branch ? <><span className="cm-mono">{branch}</span> dalında</> : 'Reponun varsayılan dalında'} desteklenen
+          dillerde ({exts}) hiç dosya bulunamadı. Repo yeni kurulmuş olabilir ya da kod henüz bu dala
+          birleştirilmemiş olabilir.
+        </p>
+        {notice.branches?.length > 0 ? (
+          <div className="cm-examples">
+            <span className="cm-muted">Kod içeren dallar:</span>
+            {notice.branches.map((b) => (
+              <button key={b.name} type="button" className="cm-example" disabled={disabled}
+                onClick={() => onPickBranch(b.name)} title={`${b.name} dalını analiz et`}>
+                {b.name}
+                <span>{b.sources.toLocaleString('tr-TR')} dosya</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="cm-hint">Repoda kod içeren başka bir dal da bulunamadı.</p>
+        )}
       </div>
     </div>
   );

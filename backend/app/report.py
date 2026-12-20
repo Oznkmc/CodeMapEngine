@@ -266,3 +266,56 @@ def impact_report_html(data: dict) -> str:
     body += _table(["Dosya", "Durum"],
                    [[_code(f["new_path"] or f["old_path"]), _e(f["status"])] for f in data.get("files", [])])
     return _page("CodeMap değişiklik etkisi raporu", subtitle, body)
+
+
+RELATION_LABEL = {
+    "dependent": "Tohuma bağımlı (etki yönü)",
+    "dependency": "Tohumun bağımlılığı (ters yön)",
+    "sibling": "Kardeş (ortak bağımlılık / bağımlı)",
+    "unrelated": "Graf bağı yok",
+}
+
+
+def _pct(value) -> str:
+    return "—" if value is None else f"%{value * 100:.1f}"
+
+
+def accuracy_report_html(data: dict) -> str:
+    """Etki tahmininin geçmişle ölçülen isabeti (güven paneli)."""
+    stats = data.get("commits", {})
+    subtitle = (f"{_e(data.get('repo', ''))} · <code>{_e((data.get('commit_sha') or '')[:12])}</code> · "
+                f"{_num(stats.get('used'))} commit, {_num(data.get('queries'))} sorgu")
+    body = (
+        "<p class='note'>Geçmiş commit'lerde bir dosya değiştiğinde, aynı commit'te değişen diğer "
+        "dosyalar doğru cevap sayılır. Birlikte değişim gerçek etkinin alt sınırıdır: etkilenen ama "
+        "değişmesi gerekmeyen dosyalar yanlış sayılır.</p>"
+    )
+    body += _cards([
+        ("Okunan commit", stats.get("total"), False),
+        ("Ölçülen commit", stats.get("used"), False),
+        ("Sorgu", data.get("queries"), False),
+    ])
+    methods = data.get("methods", {})
+    body += "<h2>Yöntemler</h2>"
+    body += _table(
+        ["Yöntem", "P@1", "P@5", "P@10", "R@10", "MAP", "MRR", "Kapsama"],
+        [[_e(m.get("label", key)), _pct(m.get("p@1")), _pct(m.get("p@5")), _pct(m.get("p@10")),
+          _pct(m.get("r@10")), _pct(m.get("map")), _pct(m.get("mrr")), _pct(m.get("recall"))]
+         for key, m in methods.items()],
+        numeric={1, 2, 3, 4, 5, 6, 7},
+    )
+    calibration = data.get("calibration")
+    if calibration:
+        body += "<h2>Risk sınıfına göre isabet</h2>"
+        body += _table(["Risk", "Tahmin", "Birlikte değişen", "Oran"],
+                       [[_e(RISK_LABEL[level]), _num(b["predicted"]), _num(b["correct"]),
+                         _pct(b["precision"])] for level, b in calibration.items()], numeric={1, 2, 3})
+    relations = data.get("relations") or {}
+    total = sum(relations.values())
+    if total:
+        body += "<h2>Birlikte değişen dosyaların grafla ilişkisi</h2>"
+        body += _table(["İlişki", "Çift", "Oran"],
+                       [[_e(RELATION_LABEL.get(k, k)), _num(v), _pct(v / total)]
+                        for k, v in relations.items()],
+                       numeric={1, 2})
+    return _page("CodeMap tahmin güveni raporu", subtitle, body)

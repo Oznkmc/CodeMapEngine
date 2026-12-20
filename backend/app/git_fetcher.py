@@ -50,22 +50,33 @@ class GitFetcher:
         return url.removeprefix("https://").removesuffix(".git").lower()
 
     @staticmethod
-    def remote_head(repo_url: str) -> str | None:
-        """Varsayılan dalın son commit'i, repoyu indirmeden (git ls-remote).
+    def remote_head(repo_url: str, ref: str = "") -> str | None:
+        """Varsayılan dalın (ya da ``ref`` dalının / etiketinin) son commit'i,
+        repoyu indirmeden (git ls-remote).
 
-        Bulunamazsa None: analiz yine klonlamayla devam eder, yalnızca önbellek
+        Bulunamazsa None: analiz yine indirmeyle devam eder, yalnızca önbellek
         kontrolü atlanır.
         """
         url = GitFetcher.normalize_url(repo_url)
+        ref = (ref or "").strip()
+        if ref and not _REF_RE.match(ref):
+            raise RefNotFoundError(f"Geçersiz dal / commit adı: {ref!r}")
+        if _SHA_RE.match(ref):
+            return ref
+        patterns = [f"refs/heads/{ref}", f"refs/tags/{ref}", f"refs/tags/{ref}^{{}}"] if ref else ["HEAD"]
         kwargs = {"env": _GIT_ENV}
         if sys.platform != "win32":
             kwargs["kill_after_timeout"] = LS_REMOTE_TIMEOUT_S
         try:
-            output = Git().ls_remote(url, "HEAD", **kwargs)
+            output = Git().ls_remote(url, *patterns, **kwargs)
         except Exception:
             return None
-        sha = output.split()[0] if output.split() else ""
-        return sha if _SHA_RE.match(sha) else None
+        found = dict(reversed(line.split("\t", 1)) for line in output.splitlines() if "\t" in line)
+        for pattern in reversed(patterns):  # etiketlerde işaret ettiği commit önce
+            sha = found.get(pattern, "")
+            if _SHA_RE.match(sha):
+                return sha
+        return None
 
     @staticmethod
     def commit_of(path: str) -> str | None:
@@ -136,6 +147,7 @@ class GitFetcher:
 # Seçenek gibi görünen ("-...") ya da ".." içeren adlar reddedilir.
 _REF_RE = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/+~^-]{1,200}$")
 HISTORY_TIMEOUT_S = 300
+MAX_BRANCH_SCAN = 30
 
 
 class RefNotFoundError(ValueError):
@@ -217,6 +229,53 @@ class HistoryRepo:
     def diff(self, base: str, head: str, context: int = 0) -> str:
         """``git diff -U<context>``: değişen satırlar (ve çevresi), yeniden adlandırmalar dahil."""
         return self._git("diff", f"-U{int(context)}", "--no-color", "--no-ext-diff", "-M", base, head)
+
+    def log(self, ref: str, limit: int) -> list[dict]:
+        """``ref``'ten geriye, birleştirme olmayan son ``limit`` commit ve değişen dosyaları.
+
+        Her öğe: ``{"sha", "parent", "time", "subject", "files"}``. Yeniden
+        adlandırmalar silme + ekleme sayılır; yalnızca ağaçlar gerekir, dosya
+        içerikleri indirilmez.
+        """
+        out = self._git("log", "--no-merges", "--no-renames", "--name-only", "--no-color",
+                        "--format=%x1e%H%x1f%P%x1f%ct%x1f%s", f"-n{int(limit)}", self.resolve(ref))
+        commits = []
+        for block in out.split("\x1e"):
+            if not block.strip():
+                continue
+            header, _, body = block.partition("\n")
+            sha, parents, time, subject = (header.split("\x1f") + ["", "", "", ""])[:4]
+            if not _SHA_RE.match(sha):
+                continue
+            commits.append({
+                "sha": sha,
+                "parent": parents.split(" ")[0] if parents else None,
+                "time": int(time or 0),
+                "subject": subject,
+                "files": [line.strip() for line in body.splitlines() if line.strip()],
+            })
+        return commits
+
+    def branch_sources(self, extensions, limit: int = MAX_BRANCH_SCAN) -> list[dict]:
+        """Dallar ve her birindeki desteklenen kaynak dosya sayısı, en çoğu önce.
+
+        Yalnızca ağaçlar okunur (dosya içerikleri indirilmez). Varsayılan dalda
+        kod yoksa kullanıcıya kodu olan dalları önermek için kullanılır.
+        """
+        exts = tuple(extensions)
+        names = self._git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin").split()
+        branches = []
+        for name in names[:limit]:
+            branch = name.removeprefix("origin/")
+            if branch in {"HEAD", "origin"}:
+                continue
+            try:
+                files = self._git("ls-tree", "-r", "--name-only", name).splitlines()
+            except GitCommandError:
+                continue
+            branches.append({"name": branch, "sources": sum(f.lower().endswith(exts) for f in files)})
+        branches.sort(key=lambda b: (-b["sources"], b["name"]))
+        return branches
 
     def checkout(self, sha: str) -> str:
         """Commit'i ayrı bir klasöre çıkarır (git worktree); yolu döndürür."""

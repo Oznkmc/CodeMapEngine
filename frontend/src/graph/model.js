@@ -182,6 +182,7 @@ export function buildModel(data) {
     architecture: data.architecture || null,
     impactModel: data.impact_model || null,
     snapshot: data.snapshot || null,
+    notice: data.notice || null, // ör. varsayılan dalda kaynak kod yok; kodu olan dallar
     jobId: data.jobId || null,
     stats: { kindCounts, relationCounts, languageCounts, edgeCount: edges.length },
     hotspots

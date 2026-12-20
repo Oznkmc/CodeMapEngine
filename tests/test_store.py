@@ -188,7 +188,7 @@ class AnalyzeCacheTests(unittest.TestCase):
         with fake_repo(self.repo, sha=SHA_A) as s:
             first = self.analyze()
             self.assertEqual(first["snapshot"],
-                             {"repo": "github.com/test/fixture", "commit_sha": SHA_A,
+                             {"repo": "github.com/test/fixture", "commit_sha": SHA_A, "ref": "",
                               "cached": False, "store": "memory"})
             with mock.patch.object(main.GitFetcher, "clone_repository",
                                    side_effect=AssertionError("klonlanmamalı")):
@@ -215,7 +215,7 @@ class AnalyzeCacheTests(unittest.TestCase):
         with fake_repo(self.repo, sha=SHA_A):
             self.analyze()
             Path(self.repo, "n.py").write_text("def c():\n    pass\n", encoding="utf-8")
-            with mock.patch.object(main.GitFetcher, "remote_head", staticmethod(lambda url: SHA_B)), \
+            with mock.patch.object(main.GitFetcher, "remote_head", staticmethod(lambda url, ref="": SHA_B)), \
                     mock.patch.object(main.GitFetcher, "commit_of", staticmethod(lambda p: SHA_B)):
                 self.analyze()
 

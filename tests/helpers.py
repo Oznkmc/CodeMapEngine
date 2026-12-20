@@ -23,7 +23,7 @@ def fake_repo(path, sha: str | None = None, store: GraphStore | None = None, cle
         mock.patch.object(main.GitFetcher, "clone_repository", staticmethod(lambda url: str(path))),
         mock.patch.object(main.GitFetcher, "cleanup",
                           staticmethod(cleaned.append if cleaned is not None else (lambda p: None))),
-        mock.patch.object(main.GitFetcher, "remote_head", staticmethod(lambda url: sha)),
+        mock.patch.object(main.GitFetcher, "remote_head", staticmethod(lambda url, ref="": sha)),
         mock.patch.object(main.GitFetcher, "commit_of", staticmethod(lambda p: sha)),
     ):
         previous = main._store

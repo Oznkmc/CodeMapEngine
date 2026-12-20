@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listQueries, listSnapshots, runQuery } from '../api.js';
+import { listQueries, listSnapshots, measureAccuracy, runQuery } from '../api.js';
 
 function Section({ title, children, aside }) {
   return (
@@ -114,6 +114,121 @@ export function ChangeImpact({ repoUrl, snapshotSha, onCompare, busy, error, has
 }
 
 // Sorgu sonucundaki hangi alan haritada seçilebilir bir kimlik
+const pct = (value) => (value === null || value === undefined ? '—' : `%${(value * 100).toFixed(1).replace('.', ',')}`);
+
+const RELATIONS = [
+  ['dependent', 'Etki yönünde', 'Tohuma bağımlı dosyalar: etki analizinin hedefi', '#d92d20'],
+  ['dependency', 'Ters yönde', 'Tohumun bağımlı olduğu dosyalar', '#f79009'],
+  ['sibling', 'Kardeş', 'Ortak bir dosyaya bağlı: aynı değişikliğin başka yere uygulanması', '#7a5af8'],
+  ['unrelated', 'Bağsız', 'Grafta bağı olmayan dosyalar', '#98a2b3']
+];
+
+/**
+ * Güven paneli: CodeMap'in etki tahmini bu reponun geçmişinde ne kadar
+ * isabetli? Geçmiş commit'lerde bir dosya değiştiğinde aynı commit'te
+ * değişen diğer dosyalar doğru cevap sayılır (bkz. backend impact/accuracy).
+ */
+export function Confidence({ repoUrl, snapshotSha, result, onResult }) {
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState(null);
+  const [error, setError] = useState('');
+
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      onResult(await measureAccuracy({ repoUrl, commitSha: snapshotSha }, { onProgress: setJob }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+      setJob(null);
+    }
+  };
+
+  const fresh = result && result.commit_sha === snapshotSha;
+  const methods = fresh ? ['cig', 'reach', 'imports', 'folder'].map((m) => [m, result.methods[m]]).filter(([, v]) => v) : [];
+  const cal = fresh ? result.calibration : null;
+  const relations = fresh ? result.relations : null;
+  const relationTotal = relations ? Object.values(relations).reduce((a, b) => a + b, 0) : 0;
+
+  return (
+    <Section title="Tahmin güveni">
+      {!fresh && (
+        <p className="cm-hint">
+          Etki tahminini bu reponun geçmişiyle sınar: bir dosya değiştiğinde, aynı commit'te değişen diğer
+          dosyaları ne kadar doğru buluyor?
+        </p>
+      )}
+      {error && <div className="cm-error" role="alert">{error}</div>}
+      {busy ? (
+        <div className="cm-confidence-progress">
+          <span className="cm-spinner" aria-hidden="true" />
+          {job?.stage_label || 'Başlatılıyor'}
+          {job?.total ? ` · ${job.done} / ${job.total}` : ''}
+        </div>
+      ) : !fresh && (
+        <button type="button" className="cm-btn cm-btn-primary" onClick={run} disabled={!repoUrl}>
+          Geçmişle sına
+        </button>
+      )}
+      {fresh && result.queries === 0 && (
+        <p className="cm-hint">Ölçüme uygun commit bulunamadı ({result.commits.total} commit okundu).</p>
+      )}
+      {fresh && result.queries > 0 && (
+        <div className="cm-confidence">
+          {cal && (
+            <p className="cm-confidence-headline">
+              Yüksek riskli tahminlerin <strong>{pct(cal.high.precision)}</strong>'i aynı commit'te gerçekten
+              değişti; düşük riskte bu oran {pct(cal.low.precision)}.
+            </p>
+          )}
+          <table className="cm-confidence-table">
+            <thead>
+              <tr><th>Yöntem</th><th title="İlk tahminin doğru olma oranı">P@1</th>
+                <th title="İlk 5 tahminin isabeti">P@5</th><th title="İlk doğru tahminin sırasının tersi (ortalama)">MRR</th></tr>
+            </thead>
+            <tbody>
+              {methods.map(([key, m]) => (
+                <tr key={key} className={key === 'cig' ? 'is-ours' : ''}>
+                  <td>{m.label}</td><td>{pct(m['p@1'])}</td><td>{pct(m['p@5'])}</td><td>{pct(m.mrr)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {relationTotal > 0 && (
+            <>
+              <div className="cm-confidence-sub">Birlikte değişen dosyalar grafta nerede?</div>
+              <div className="cm-stackbar" role="img"
+                aria-label={RELATIONS.map(([k, label]) => `${label} ${pct(relations[k] / relationTotal)}`).join(', ')}>
+                {RELATIONS.map(([key, label, , color]) => (
+                  <span key={key} style={{ flexGrow: relations[key], background: color }} title={label} />
+                ))}
+              </div>
+              <ul className="cm-legend-list">
+                {RELATIONS.map(([key, label, help, color]) => (
+                  <li key={key} title={help}>
+                    <span className="cm-dot" style={{ background: color }} />{label}
+                    <span className="cm-legend-value">{pct(relations[key] / relationTotal)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="cm-hint">
+                Statik etki yalnızca "etki yönünde" olanları bulabilir; kardeş ve bağsız değişiklikler için
+                commit geçmişi analizi gerekir.
+              </p>
+            </>
+          )}
+          <p className="cm-hint cm-confidence-foot">
+            {result.commits.used} commit, {result.queries} sorgu · birlikte değişim gerçek etkinin alt sınırıdır.
+            {' '}<button type="button" className="cm-link-btn" onClick={run}>Yeniden ölç</button>
+          </p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 const ID_FIELDS = ['endpoint', 'source', 'table'];
 
 /** Hazır graf sorguları (Neo4j'de Cypher, bellekte NetworkX ile çalışır). */

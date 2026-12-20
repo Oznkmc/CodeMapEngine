@@ -1,7 +1,7 @@
 import { KINDS, RELATIONS, methodColor, relationInfo } from '../theme.js';
 import { isTopLevel } from '../graph/model.js';
 import { reportUrl } from '../api.js';
-import { ChangeImpact, Queries } from './AnalysisPanels.jsx';
+import { ChangeImpact, Confidence, Queries } from './AnalysisPanels.jsx';
 import { CollapseIcon, DownloadIcon, ExpandIcon, LogoMark } from './icons.jsx';
 
 const RELATION_ORDER = [
@@ -19,7 +19,7 @@ function Section({ title, children, aside }) {
   );
 }
 
-function AnalyzeForm({ repoUrl, setRepoUrl, targetNode, setTargetNode, onAnalyze, loading, error }) {
+function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode, setTargetNode, onAnalyze, loading, error }) {
   return (
     <form
       className="cm-form"
@@ -37,6 +37,17 @@ function AnalyzeForm({ repoUrl, setRepoUrl, targetNode, setTargetNode, onAnalyze
         placeholder="https://github.com/kullanici/proje"
         value={repoUrl}
         onChange={(e) => setRepoUrl(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <label className="cm-label" htmlFor="repo-branch">Dal, etiket ya da commit</label>
+      <input
+        id="repo-branch"
+        className="cm-input"
+        type="text"
+        placeholder="boşsa varsayılan dal"
+        value={branch}
+        onChange={(e) => setBranch(e.target.value)}
         autoComplete="off"
         spellCheck={false}
       />
@@ -476,7 +487,8 @@ function ReportLinks({ jobId }) {
 }
 
 export default function Sidebar(props) {
-  const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId, impactProps, hasImpact } = props;
+  const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId, impactProps, hasImpact,
+    accuracy, setAccuracy } = props;
   return (
     <aside className="cm-sidebar">
       <header className="cm-brand">
@@ -495,6 +507,8 @@ export default function Sidebar(props) {
             <Summary model={model} repoLabel={repoLabel} />
             <ReportLinks jobId={model.jobId} />
             <ChangeImpact {...impactProps} />
+            <Confidence repoUrl={impactProps.repoUrl} snapshotSha={impactProps.snapshotSha}
+              result={accuracy} onResult={setAccuracy} />
             <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
             <Architecture model={model} onSelect={onSelect} selectedId={selectedId} />

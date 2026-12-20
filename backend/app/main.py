@@ -11,13 +11,15 @@ from backend.app.git_fetcher import CloneError, GitFetcher, HistoryRepo, Invalid
 from backend.app.graph import queries
 from backend.app.graph.builder import GraphBuilder, NodeNotFoundError
 from backend.app.graph.store import GraphStore, SnapshotNotFoundError, create_store
+from backend.app.impact.accuracy import Predictor, evaluate
 from backend.app.impact.changes import impact_report, parse_unified_diff, split_patches
 from backend.app.impact.cig import IMPACT_MODEL
 from backend.app.jobs import JobManager
+from backend.app.laast.adapters import LANGUAGES
 from backend.app.metrics import compute_metrics, file_graph
 from backend.app.metrics.architecture import ArchitectureError, drift, parse_architecture, violations
 from backend.app.progress import AnalysisInterrupted, AnalysisLimitError, report
-from backend.app.report import analysis_report_html, impact_report_html
+from backend.app.report import accuracy_report_html, analysis_report_html, impact_report_html
 
 # Kayıtlı snapshot'ın biçimi. Yeni öznitelikler eklendiğinde artırılır; eski
 # biçimdeki snapshot'lar önbellekten okunmaz, yeniden analiz edilir.
@@ -92,6 +94,7 @@ class AnalyzeRequest(BaseModel):
     repo_url: str
     target_node: str = ""  # Kullanıcı boş bırakabilir
     refresh: bool = False  # True: önbellekteki analizi yok say, yeniden ayrıştır
+    ref: str = ""  # Dal, etiket ya da commit; boşsa varsayılan dal
 
 
 class QueryRequest(BaseModel):
@@ -107,6 +110,12 @@ class ImpactRequest(BaseModel):
     head: str = ""          # boşsa varsayılan dalın son commit'i
     pr: int | None = None   # verilirse base/head PR'dan alınır
     limit: int = 200        # raporda en fazla bu kadar etkilenen düğüm
+
+
+class AccuracyRequest(BaseModel):
+    repo_url: str
+    commit_sha: str = ""    # boşsa son analiz; geçmiş bu commit'ten geriye okunur
+    commits: int = 300      # en fazla bu kadar commit sınanır
 
 
 class ViolationsRequest(BaseModel):
@@ -162,20 +171,31 @@ def _save(store: GraphStore, repo: str, sha: str | None, builder: GraphBuilder, 
         traceback.print_exc()
 
 
-def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dict]:
-    """Reponun grafı: aynı commit daha önce analiz edildiyse depodan, değilse
-    indirip ayrıştırarak (ve depoya kaydederek)."""
+def _analyze_repo(repo_url: str, refresh: bool, ref: str = "") -> tuple[GraphBuilder, dict, dict]:
+    """Reponun (ya da ``ref`` dalının / commit'inin) grafı: aynı commit daha önce
+    analiz edildiyse depodan, değilse indirip ayrıştırarak (ve depoya kaydederek)."""
     store = get_store()
     repo = GitFetcher.repo_key(repo_url)
+    ref = ref.strip()
     report("remote")
-    sha = GitFetcher.remote_head(repo_url)
+    sha = GitFetcher.remote_head(repo_url, ref)
+
+    def info(commit_sha, cached):
+        return {"repo": repo, "commit_sha": commit_sha, "ref": ref, "cached": cached, "store": store.kind}
 
     builder = GraphBuilder()
     loaded = _cached(store, repo, sha, refresh)
     if loaded is not None:
         report("cache")
         builder.graph, meta = loaded
-        return builder, meta, {"repo": repo, "commit_sha": sha, "cached": True, "store": store.kind}
+        return builder, meta, info(sha, True)
+
+    if ref:  # varsayılan dal dışı: geçmişli (içeriksiz) klon, ref çözülüp commit çıkarılır
+        report("clone")
+        with HistoryRepo(repo_url) as history:
+            sha = history.resolve(ref)
+            builder, meta, cached = _analyze_commit(history, repo, sha, refresh)
+        return builder, meta, info(sha, cached)
 
     report("clone")
     repo_path = GitFetcher.clone_repository(repo_url)
@@ -185,13 +205,14 @@ def _analyze_repo(repo_url: str, refresh: bool) -> tuple[GraphBuilder, dict, dic
     finally:
         GitFetcher.cleanup(repo_path)  # klonlanan repo artık gerekmiyor; diskte birikmesin
     _save(store, repo, sha, builder, meta)
-    return builder, meta, {"repo": repo, "commit_sha": sha, "cached": False, "store": store.kind}
+    return builder, meta, info(sha, False)
 
 
-def _analyze_commit(history: HistoryRepo, repo: str, sha: str) -> tuple[GraphBuilder, dict, bool]:
+def _analyze_commit(history: HistoryRepo, repo: str, sha: str,
+                    refresh: bool = False) -> tuple[GraphBuilder, dict, bool]:
     """Belirli bir commit'in grafı (önbellekten ya da commit çıkarılıp ayrıştırılarak)."""
     store = get_store()
-    loaded = _cached(store, repo, sha, refresh=False)
+    loaded = _cached(store, repo, sha, refresh)
     if loaded is not None:
         builder = GraphBuilder()
         builder.graph, meta = loaded
@@ -236,7 +257,8 @@ def analyze_impact(request: AnalyzeRequest):
 
 def run_analysis(request: AnalyzeRequest) -> dict:
     try:
-        builder, meta, snapshot = _analyze_repo(request.repo_url, request.refresh)
+        builder, meta, snapshot = _analyze_repo(request.repo_url, request.refresh, request.ref)
+        notice = _empty_notice(request.repo_url, snapshot) if builder.graph.number_of_nodes() == 0 else None
         metrics, per_node, architecture = analysis_extras(builder.graph, meta)
 
         # Kullanıcı bir düğüm hedeflediyse budama yap
@@ -247,7 +269,8 @@ def run_analysis(request: AnalyzeRequest) -> dict:
             builder.prune_unaffected_nodes(focus_nodes)
 
         return {
-            "message": "Repo başarıyla analiz edildi!",
+            "message": notice["message"] if notice else "Repo başarıyla analiz edildi!",
+            "notice": notice,
             "focus_nodes": focus_nodes,
             "graph_data": _with_metrics(builder.get_graph_summary(), per_node),
             "api": meta.get("api", {}),
@@ -261,6 +284,8 @@ def run_analysis(request: AnalyzeRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except NodeNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except RefNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except CloneError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
     except AnalysisLimitError as e:
@@ -270,6 +295,25 @@ def run_analysis(request: AnalyzeRequest) -> dict:
     except Exception:
         traceback.print_exc()  # Hatayı tüm detaylarıyla terminale yazar
         raise HTTPException(status_code=500, detail="Analiz sırasında beklenmeyen bir hata oluştu.") from None
+
+
+def _empty_notice(repo_url: str, snapshot: dict) -> dict:
+    """Grafta hiç düğüm yok: desteklenen kaynak dosya bulunamadı. Kodu olan
+    dallar varsa (ör. kod henüz varsayılan dala birleştirilmemişse) önerilir."""
+    where = f"'{snapshot['ref']}' dalında" if snapshot.get("ref") else "Varsayılan dalda"
+    exts = sorted(LANGUAGES)
+    branches: list[dict] = []
+    report("branches")
+    try:
+        with HistoryRepo(repo_url) as history:
+            branches = [b for b in history.branch_sources(exts)
+                        if b["sources"] and b["name"] != snapshot.get("ref")]
+    except Exception:  # öneri bulunamasa da boş sonuç ve açıklaması dönsün
+        traceback.print_exc()
+    message = f"{where} desteklenen kaynak dosya bulunamadı."
+    if branches:
+        message += " Kod başka dallarda görünüyor; aşağıdan bir dal seçin."
+    return {"kind": "no_sources", "message": message, "extensions": exts, "branches": branches[:8]}
 
 
 def _with_metrics(summary: dict, per_node: dict) -> dict:
@@ -438,6 +482,48 @@ def run_impact(request: ImpactRequest) -> dict:
             **result, "architecture_drift": architecture}
 
 
+MAX_ACCURACY_COMMITS = 2000
+ACCURACY_TIMEOUT_S = 900
+_accuracy_cache: dict[tuple[str, str, int], dict] = {}
+_ACCURACY_CACHE_SIZE = 20
+
+
+def run_accuracy(request: AccuracyRequest) -> dict:
+    """Etki tahminini reponun geçmişiyle sınar (güven paneli).
+
+    Son analizin grafı kullanılır; geçmiş commit'lerde birlikte değişen
+    dosyalar doğru cevap sayılır (bkz. ``impact.accuracy``).
+    """
+    repo, sha, graph, _ = _load_snapshot(request.repo_url, request.commit_sha)
+    limit = max(10, min(request.commits, MAX_ACCURACY_COMMITS))
+    key = (repo, sha, limit)
+    if key in _accuracy_cache:
+        return _accuracy_cache[key]
+    try:
+        report("clone")
+        with HistoryRepo(request.repo_url) as history:
+            report("history")
+            commits = history.log(sha, limit)
+    except InvalidRepoUrlError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RefNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except CloneError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    predictor = Predictor(graph)
+    result = {"repo": repo, "commit_sha": sha, "mode": "current_graph",
+              **evaluate(commits, lambda _commit: predictor)}
+    if len(_accuracy_cache) >= _ACCURACY_CACHE_SIZE:
+        _accuracy_cache.pop(next(iter(_accuracy_cache)))
+    _accuracy_cache[key] = result
+    return result
+
+
+@app.post("/api/impact/accuracy")
+def impact_accuracy(request: AccuracyRequest):
+    return run_accuracy(request)
+
+
 # ==========================================
 # ARKA PLAN İŞLERİ
 # ==========================================
@@ -445,7 +531,7 @@ def run_impact(request: ImpactRequest) -> dict:
 def start_analysis(request: AnalyzeRequest):
     """Analizi arka planda başlatır; ilerleme ve sonuç /api/jobs/{id} ile alınır."""
     repo = _repo_key(request.repo_url)
-    key = f"{repo}|{request.target_node.strip()}|{request.refresh}"
+    key = f"{repo}|{request.ref.strip()}|{request.target_node.strip()}|{request.refresh}"
     return jobs.submit("analyze", key, lambda: run_analysis(request), ANALYZE_TIMEOUT_S).public()
 
 
@@ -457,6 +543,14 @@ def start_impact(request: ImpactRequest):
         raise HTTPException(status_code=400, detail="'base' (dal / commit) ya da 'pr' verilmeli.")
     key = f"{repo}|{request.base}|{request.head}|{request.pr}|{request.limit}"
     return jobs.submit("impact", key, lambda: run_impact(request), IMPACT_TIMEOUT_S).public()
+
+
+@app.post("/api/jobs/accuracy", status_code=202)
+def start_accuracy(request: AccuracyRequest):
+    """Etki isabeti ölçümünü arka planda başlatır."""
+    repo = _repo_key(request.repo_url)
+    key = f"{repo}|{request.commit_sha}|{request.commits}"
+    return jobs.submit("accuracy", key, lambda: run_accuracy(request), ACCURACY_TIMEOUT_S).public()
 
 
 def _job(job_id: str):
@@ -483,12 +577,13 @@ def job_report(job_id: str, format: str = "html"):  # noqa: A002 - sorgu paramet
     job = _job(job_id)
     if job.status != "done":
         raise HTTPException(status_code=409, detail="İş henüz tamamlanmadı.")
-    name = "codemap-etki" if job.kind == "impact" else "codemap-analiz"
+    name = {"impact": "codemap-etki", "accuracy": "codemap-guven"}.get(job.kind, "codemap-analiz")
     if format == "json":
         body = json.dumps(job.result, ensure_ascii=False, indent=1)
         return Response(body, media_type="application/json",
                         headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
     if format != "html":
         raise HTTPException(status_code=400, detail="format 'html' ya da 'json' olmalı.")
-    render = impact_report_html if job.kind == "impact" else analysis_report_html
+    renderers = {"impact": impact_report_html, "accuracy": accuracy_report_html}
+    render = renderers.get(job.kind, analysis_report_html)
     return Response(render(job.result), media_type="text/html; charset=utf-8")

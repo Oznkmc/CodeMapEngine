@@ -127,7 +127,7 @@ const TABS = [
   ['diff', 'Fark']
 ];
 
-export default function ImpactReport({ report, model, onSelect, onClose }) {
+export default function ImpactReport({ report, model, accuracy, onSelect, onClose }) {
   const [tab, setTab] = useState('affected');
   const [file, setFile] = useState(() => report.files[0]?.new_path || report.files[0]?.old_path || null);
   const s = report.summary;
@@ -170,6 +170,14 @@ export default function ImpactReport({ report, model, onSelect, onClose }) {
               </div>
             ))}
           </dl>
+          {accuracy?.calibration?.high?.precision != null && (
+            <p className="cm-hint cm-report-confidence">
+              Bu repoda geçmişle ölçüldü: yüksek riskli tahminlerin
+              {' '}%{(accuracy.calibration.high.precision * 100).toFixed(1).replace('.', ',')}'i,
+              düşük risklilerin %{(accuracy.calibration.low.precision * 100).toFixed(1).replace('.', ',')}'i
+              aynı commit'te gerçekten değişti.
+            </p>
+          )}
           <div className="cm-btn-row">
             <a className="cm-btn-ghost" href={reportUrl(report.jobId, 'html')} target="_blank" rel="noreferrer">
               <DownloadIcon size={14} /> HTML rapor
