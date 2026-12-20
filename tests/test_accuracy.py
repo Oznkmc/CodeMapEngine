@@ -186,3 +186,57 @@ class HistoryAccuracyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndpointAccuracyTests(unittest.TestCase):
+    """RQ1: bağımsız tarama, birleştirme ve puanlama."""
+
+    def test_scan_java_endpoints_and_clients(self):
+        from evaluation.endpoint_accuracy import scan_java
+
+        found = scan_java("svc/A.java", """
+            @RestController
+            @RequestMapping("/api/v1/orders")
+            public class A {
+                @GetMapping(path = "/{id}")
+                public Object get() {
+                    map.put("k", 1);
+                    return restTemplate.exchange(base + "/api/v1/users/" + id,
+                                                 HttpMethod.DELETE, null, X.class);
+                }
+                @RequestMapping(value = "/x", method = {RequestMethod.POST, RequestMethod.PUT})
+                public void x() {}
+            }
+        """)
+        endpoints = [(f["method"], f["path"]) for f in found if f["kind"] == "endpoint"]
+        self.assertEqual(endpoints, [("GET", "/api/v1/orders/{id}"), ("POST", "/api/v1/orders/x"),
+                                     ("PUT", "/api/v1/orders/x")])
+        clients = [(f["method"], f["path"]) for f in found if f["kind"] == "client"]
+        self.assertEqual(clients, [("DELETE", "{}/api/v1/users/{}")])  # map.put sayılmaz
+
+    def test_scan_js_ajax_and_express(self):
+        from evaluation.endpoint_accuracy import scan_js
+
+        found = scan_js("ui/a.js", """
+            $.ajax({ type: "post", url: "/api/v1/login", data: d });
+            // $.ajax({ url: "/eski" });
+            $http({ method: "get", url: url });
+            router.get('/getAll', function (req, res) {});
+        """)
+        self.assertEqual([(f["kind"], f["method"], f["path"]) for f in found], [
+            ("client", "POST", "/api/v1/login"), ("client", "GET", "{}"), ("endpoint", "GET", "/getAll")])
+
+    def test_merge_and_score(self):
+        from evaluation.endpoint_accuracy import merge, score_rows
+
+        detected = [{"kind": "client", "method": "GET", "path": "/a", "file": "f.js", "line": 3,
+                     "matches": "GET /a"}]
+        scanned = [{"kind": "client", "method": "GET", "path": "/a", "file": "f.js", "line": 2},
+                   {"kind": "client", "method": "GET", "path": "{}", "file": "f.js", "line": 9}]
+        rows = merge(detected, scanned)
+        self.assertEqual([(r["detected"], r["scanned"]) for r in rows], [(1, 1), (0, 1)])
+        for row in rows:
+            row.update(label="1", details_ok="1" if row["detected"] else "")
+        table = score_rows(rows)
+        self.assertIn("| İstemci çağrısı | 2 | 1 | 1 | 100.0", table)
+        self.assertIn("1 / 1 tanesi bir uç noktaya bağlandı", table)

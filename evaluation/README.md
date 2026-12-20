@@ -6,11 +6,107 @@ hazırlanan veriler `data/` altındadır.
 
 | Soru | Betik | Durum |
 |---|---|---|
-| RQ1 — Uç nokta ve istemci çağrısı tespitinin doğruluğu | (Faz 7, sırada) | Ground truth hazırlanacak |
+| RQ1 — Uç nokta ve istemci çağrısı tespitinin doğruluğu | `endpoint_accuracy.py` | Ölçüldü; düzeltme sonrası uç nokta F1 %99,6, istemci F1 %83 → %93 |
 | RQ2 — Çağrı grafı / isim çözümleme kesinliği | `edge_precision.py` | Ölçüldü; düzeltme sonrası `calls` %71 → %93 |
-| RQ3 — Etki tahmininin isabeti | `impact_accuracy.py` | Çalışıyor |
+| RQ3 — Etki tahmininin isabeti | `impact_accuracy.py` | Train Ticket ölçüldü; 2–3 repo daha |
 | RQ4 — Hata toleransı | (Faz 12) | — |
 | RQ5 — Başarım | (Faz 12) | — |
+
+## RQ1 — Uç nokta ve istemci çağrısı tespiti
+
+```powershell
+# Aday listesi: CodeMap'in buldukları + bağımsız metin taraması (yerel checkout üzerinde)
+python -m evaluation.endpoint_accuracy candidates <checkout> --scope "ts-*" --commit <sha> `
+    --out evaluation/data/train-ticket/endpoints.csv
+# "label" (gerçek mi) ve "details_ok" (yöntem + yol doğru mu) doldurulduktan sonra
+python -m evaluation.endpoint_accuracy score evaluation/data/train-ticket/endpoints.csv
+```
+
+Doğru cevap listesi iki kaynağın birleşimidir: CodeMap'in bulduğu uç nokta ve
+istemci çağrıları ile ayrıştırıcı kullanmayan, bilerek geniş tutulmuş bir
+düzenli ifade taraması (her `*Mapping` anotasyonu, Express / Flask / Tornado /
+Go rotaları; her `RestTemplate` metodu, `$.ajax`, AngularJS `$http`, `axios`,
+`fetch`, `requests`, `urllib`). Tarama yalnızca aday üretir; her satır kaynak
+koda bakılarak etiketlendi. Kapsam: `ts-*` servis klasörleri; test dosyaları,
+`old-docs/` ve küçültülmüş / üçüncü parti JavaScript kütüphaneleri dışarıda.
+Birim: uç nokta için (yöntem, yol), istemci için çağrı yeri (dosya, satır).
+
+**Etiketleme kuralı:** `label` 1 = gerçek bir HTTP uç noktası / istemci
+çağrısı. `details_ok` (yalnızca tespit edilenlerde) 1 = yöntem ve yol kaynakla
+aynı; yol bir kısmı değişkenden gelip eksik okunmuşsa 0. Kesinlik: tespit
+edilenlerden gerçek ve ayrıntısı doğru olanlar. Duyarlılık: gerçek olanlardan
+doğru tespit edilenler.
+
+### Önce: analiz sürümü 4 (Train Ticket, `313886e9`)
+
+| Tür | Gerçek | Tespit | Doğru tespit | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 |
+|---|---|---|---|---|---|---|
+| Uç nokta | 272 | 263 | 263 | 100 (98,6 – 100) | 96,7 (93,8 – 98,2) | 98,3 |
+| İstemci çağrısı | 320 | 230 | 227 | 98,7 (96,2 – 99,6) | 70,9 (65,7 – 75,6) | 82,5 |
+
+Kaçırılan 9 uç noktanın 7'si Express (`ts-ticket-office-service/bin/router.js`:
+`bin/` klasörü .NET derleme çıktısı sayılıp hiç okunmuyordu), 1'i Tornado, 1'i
+Go. Hiç bulunmayan 90 istemci çağrısının nedenleri:
+
+| Neden | Adet | Örnek |
+|---|---|---|
+| AngularJS `$http({method, url})` için kural yok | 37 | `admin_config.js` |
+| URL önce yerel değişkende kuruluyor | 27 | `String url = base + "/api/..."; restTemplate.exchange(url, ...)` |
+| Yol fonksiyon parametresinden geliyor | 25 | `$.ajax({url: path})` |
+| Python `urllib.request` için kural yok | 1 | `ts-voucher-service` |
+
+Yolu eksik okunan 3 çağrı: yolun başı değişkenden geliyordu
+(`USER_SERVICE_IP_URI + "/register"` → `/register`).
+
+### Sonra: analiz sürümü 5
+
+Düzeltmeler:
+
+- **Yerel değişkendeki URL:** çağrıya geçirilen değişken aynı fonksiyonda (ya da
+  dosya düzeyinde) string ile bildirildiyse değeri yerine konur, iç içe de olsa
+  (`url = base + "/api/v1/users"`, `exchange(url + "/" + id)` →
+  `/api/v1/users/{}`). Bunun için yalnızca string içeren argümanları saklayan
+  adaptör, string değişken geçirilen çağrıların argümanlarını da saklıyor.
+- **AngularJS `$http({method, url})`** kuralı (`client.yml`).
+- **`bin/` ve `obj/`** yalnızca .NET derleme izi (Debug / Release, `.dll`,
+  `.pdb`) varsa atlanıyor; Node projelerindeki `bin/` okunuyor.
+- **Express bağlama öneki:** `app.use('/office', router)` ve
+  `const router = require('./bin/router')` (ya da `import users from ...`)
+  ile bağlanan dosyadaki rotalara önek veriliyor (`LImport.alias`).
+
+| Tür | Gerçek | Tespit | Doğru tespit | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 |
+|---|---|---|---|---|---|---|
+| Uç nokta | 272 | 270 | 270 | **100** (98,6 – 100) | **99,3** (97,4 – 99,8) | **99,6** |
+| İstemci çağrısı | 320 | 278 | 278 | **100** (98,6 – 100) | **86,9** (82,7 – 90,1) | **93,0** |
+
+Yeni bulunan 48 çağrı ve 7 uç nokta, taramanın okuduğu yolla, Java'da yolun
+taramada okunamadığı 16 çağrıda kaynak kodla ve bağlandığı uç noktayla
+karşılaştırıldı; yanlış tespit yok. Bir çağrının yolu daha kesinleşti: `configName` değişkeni
+çözüldüğü için `/configs/{}` yerine `/configs/DirectTicketAllocationProportion`.
+
+Karşılaştırma: ReSSA ve LAAST makaleleri Train Ticket'ta uç nokta / çağrı
+tespitinde %92–100 aralığı bildiriyor. CodeMap iki ölçütte de bu aralıkta.
+
+**Hâlâ kaçırılanlar:** uç noktada Tornado (`/getVoucher`) ve Go
+(`ts-news-service`); istemci çağrısında
+
+| Neden | Adet |
+|---|---|
+| Yol fonksiyon parametresinden geliyor (`$.ajax({url: path})`, `$http({url: url})`) | 30 |
+| URL `if / else` dallarında bildirimsiz atanıyor (bir çağrı, iki olası hedef) | 11 |
+| Python `urllib.request` | 1 |
+
+İlk grup fonksiyonlar arası izleme, ikincisi bir çağrının birden çok hedefe
+bağlanmasını gerektirir.
+
+**Uç noktaya bağlama:** doğru tespit edilen 278 çağrının 197'si bir uç noktaya
+bağlandı (önce 227'nin 141'i). Bağlanmayan 81 çağrının 79'unun hedefi kodda
+yok: arayüzün eski sürüm yolları (`/login`, `/assurance/findAll`; servisler
+artık `/api/v1/...` altında), var olmayan `/api/v1/contactservice/preserve` ve
+proje dışı `rest-service-external/greet`. Kalan 2'si Tornado uç noktasına
+(`/getVoucher`) gidiyor. Hedefi kodda olan çağrılarda bağlama duyarlılığı
+197 / 199 (%99,0); bağlanan kenarların doğruluğu RQ2'de ölçüldü
+(`calls_api` 50 / 50).
 
 ## RQ3 — Etki tahmininin isabeti
 
@@ -105,7 +201,7 @@ Hızlı modda değişim küçük (P@1 18,4 → 18,1, MAP 6,6 → 6,8).
 
 - Daha az ama doğru kenarla tahmin sayısı neredeyse aynı kaldı (ortalama 7,8 →
   8,0), ilk sıradaki isabet 3 puan arttı. Ağırlıklı yöntem P@1'de artık
-  ağırlıksızın önünde (26,1 / 25,7), ama fark güven aralığının içinde.
+  ağırlıksızın önünde (26,1 / 25,7), ama fark 284 sorguda yaklaşık bir sorgu.
 - "Kardeş" ilişkisindeki birlikte değişim oranı %28,7'den %17,8'e indi:
   önceki kardeş bağlarının bir kısmı yanlış çağrı kenarlarından geliyordu.
 
