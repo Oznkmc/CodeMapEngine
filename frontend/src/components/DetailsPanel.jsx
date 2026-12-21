@@ -175,24 +175,24 @@ function Metrics({ node, thresholds }) {
   const add = (label, key, warn = false, title = '') => {
     if (m[key] !== undefined) items.push({ label, value: fmt(m[key]), warn, title });
   };
-  add('Karmaşıklık (CC)', 'complexity', m.complexity > complexLimit, 'McCabe döngüsel karmaşıklığı');
-  add('Satır (LOC)', 'loc');
+  add('Karmaşıklık', 'complexity', m.complexity > complexLimit, `Karar noktası sayısı (if, for, case…); ${complexLimit} üstü zor test edilir`);
+  add('Kod satırı', 'loc');
   add('Satır', 'lines');
-  add('Fan-in', 'fan_in', false, 'Bu fonksiyonu çağıran fonksiyon sayısı');
-  add('Fan-out', 'fan_out', false, 'Bu fonksiyonun çağırdığı fonksiyon sayısı');
-  add('Ca', 'ca', false, 'Afferent bağlaşım: bu dosyaya bağımlı dosya sayısı');
-  add('Ce', 'ce', false, 'Efferent bağlaşım: bu dosyanın bağımlı olduğu dosya sayısı');
-  add('Kararsızlık (I)', 'instability', false, 'Ce / (Ca + Ce)');
-  add('Aradalık', 'betweenness', false, 'Betweenness merkeziliği (dosya grafı)');
-  add('WMC', 'wmc', god && m.wmc >= god.wmc, 'Metotların karmaşıklık toplamı');
-  add('ATFD', 'atfd', god && m.atfd > god.atfd, 'Başka sınıfların verisine erişim (erişimci çağrıları)');
-  add('TCC', 'tcc', god && m.tcc !== undefined && m.tcc < god.tcc, 'Sıkı sınıf uyumu: ortak alan kullanan metot çiftleri');
+  add('Çağıran', 'fan_in', false, 'Bu fonksiyonu çağıran fonksiyon sayısı (fan-in)');
+  add('Çağırdığı', 'fan_out', false, 'Bu fonksiyonun çağırdığı fonksiyon sayısı (fan-out)');
+  add('Buna bağlı dosya', 'ca', false, 'Bu dosyayı kullanan dosya sayısı (Ca)');
+  add('Kullandığı dosya', 'ce', false, 'Bu dosyanın kullandığı dosya sayısı (Ce)');
+  add('Kararsızlık', 'instability', false, '0: çok kullanılıyor, değiştirmek zor; 1: kimse kullanmıyor, değiştirmek kolay. I = Ce / (Ca + Ce)');
+  add('Köprü olma', 'betweenness', false, 'Dosyalar arası yolların ne kadarının bu dosyadan geçtiği (betweenness)');
+  add('Toplam karmaşıklık', 'wmc', god && m.wmc >= god.wmc, 'Metotların karmaşıklık toplamı (WMC)');
+  add('Yabancı veri erişimi', 'atfd', god && m.atfd > god.atfd, 'Başka sınıfların verisine kaç kez erişiyor (ATFD)');
+  add('İç uyum', 'tcc', god && m.tcc !== undefined && m.tcc < god.tcc, 'Metotların ortak alan kullanma oranı; düşükse sınıf dağınık (TCC)');
   add('Metot', 'methods');
   add('Alan', 'fields');
   if (!items.length && !m.signature) return null;
   return (
     <div className="cm-detail-block">
-      <h3>Metrikler</h3>
+      <h3>Ölçümler <span className="cm-muted">(ayrıntı için üzerine gelin)</span></h3>
       {items.length > 0 && (
         <dl className="cm-metrics">
           {items.map((it) => (
@@ -203,7 +203,7 @@ function Metrics({ node, thresholds }) {
           ))}
         </dl>
       )}
-      {m.god_class && <div className="cm-flag">God Class: WMC, ATFD ve TCC eşiklerinin üçü de aşıldı</div>}
+      {m.god_class && <div className="cm-flag">Aşırı büyük sınıf (God Class): çok iş yapıyor, başka sınıfların verisine sık erişiyor ve iç uyumu düşük. Bölünmesi önerilir.</div>}
       {m.signature && <div className="cm-signature cm-mono">{m.signature}</div>}
     </div>
   );

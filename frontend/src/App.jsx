@@ -5,6 +5,7 @@ import 'reactflow/dist/style.css';
 import { analyzeRepo, compareCommits, repoLabelOf } from './api.js';
 import DetailsPanel from './components/DetailsPanel.jsx';
 import GraphCanvas from './components/GraphCanvas.jsx';
+import { GlossaryDialog, GuideCard } from './components/Help.jsx';
 import ImpactReport from './components/ImpactReport.jsx';
 import { FitIcon } from './components/icons.jsx';
 import { EmptyState, LoadingOverlay, NoSourcesState } from './components/Overlays.jsx';
@@ -61,6 +62,9 @@ function Workspace() {
   const [impactOnly, setImpactOnly] = useState(false);
   const [layout, setLayout] = useState(null); // { model, view, positions }
   const [fitRequest, setFitRequest] = useState(null);
+  // Öğretici: "Harita nasıl okunur?" kartı ilk analizde bir kez açılır
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
 
   const requestFit = useCallback((ids = [], withImpact = false) => {
     setFitRequest((prev) => ({ key: (prev?.key ?? 0) + 1, ids, withImpact }));
@@ -208,6 +212,7 @@ function Workspace() {
       setCompareError('');
       setSelectedId(next.focusIds.size === 1 ? Array.from(next.focusIds)[0] : null);
       setModel(next);
+      if (!localStorage.getItem('cm-guide-seen')) setGuideOpen(true);
       setRepoLabel(gitRef ? `${repoLabelOf(repo)} @ ${gitRef}` : repoLabelOf(repo));
       requestFit([]);
     } catch (err) {
@@ -324,6 +329,14 @@ function Workspace() {
                 {view.edges.length.toLocaleString('tr-TR')} bağlantı
               </span>
             )}
+            {model && (
+              <button type="button" className="cm-text-btn" onClick={() => setGuideOpen((v) => !v)}>
+                Nasıl okunur?
+              </button>
+            )}
+            <button type="button" className="cm-text-btn" onClick={() => setGlossaryOpen(true)}>
+              Sözlük
+            </button>
             <button
               type="button"
               className="cm-icon-btn"
@@ -356,8 +369,27 @@ function Workspace() {
               onPickBranch={(name) => analyze(repoUrl, name)} disabled={!!loading} />
           )}
           {loading && <LoadingOverlay startedAt={startedAt} kind={loading} job={job} onCancel={cancelJob} />}
-          {model && !impact && flow.nodes.length > 0 && (
-            <div className="cm-canvas-hint">Bir yapıya tıklayın: onu değiştirmenin neleri etkileyeceği görünür.</div>
+          {model && !impact && !guideOpen && flow.nodes.length > 0 && (
+            <div className="cm-canvas-hint">
+              Bir kutuya tıklayın: onu değiştirirseniz nelerin etkileneceği kırmızıyla görünür.
+            </div>
+          )}
+          {model && impact && !guideOpen && (
+            <div className="cm-canvas-legend" aria-label="Renklerin anlamı">
+              <span><i className="cm-swatch is-selected" /> seçilen / değişen</span>
+              <span><i className="cm-swatch is-affected" /> etkilenen</span>
+              <span><i className="cm-swatch is-dim" /> ilgisiz</span>
+            </div>
+          )}
+          {model && guideOpen && !loading && (
+            <GuideCard
+              kinds={model.stats.kindCounts}
+              onClose={() => {
+                localStorage.setItem('cm-guide-seen', '1');
+                setGuideOpen(false);
+              }}
+              onGlossary={() => setGlossaryOpen(true)}
+            />
           )}
         </div>
       </main>
@@ -373,6 +405,7 @@ function Workspace() {
           onBack={report && showReport ? () => setSelectedId(null) : null}
         />
       )}
+      {glossaryOpen && <GlossaryDialog onClose={() => setGlossaryOpen(false)} />}
       {reportOpen && (
         <ImpactReport
           key={report.jobId}

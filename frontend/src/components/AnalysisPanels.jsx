@@ -1,17 +1,6 @@
 import { useEffect, useState } from 'react';
 import { listQueries, listSnapshots, measureAccuracy, runQuery } from '../api.js';
-
-function Section({ title, children, aside }) {
-  return (
-    <section className="cm-section">
-      <div className="cm-section-head">
-        <h2>{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
+import { InfoTip, Section } from './Help.jsx';
 
 const shortSha = (sha) => (sha || '').slice(0, 8);
 const when = (iso) => {
@@ -49,6 +38,8 @@ export function ChangeImpact({ repoUrl, snapshotSha, onCompare, busy, error, has
   return (
     <Section
       title="Değişiklik etkisi"
+      help="impact"
+      intro="İki sürümü karşılaştırın: CodeMap değişen satırları bulur, bunlardan etkilenen yapıları risk sırasıyla listeler."
       aside={hasReport && (
         <button type="button" className="cm-link-btn" onClick={onShowReport}>Raporu göster</button>
       )}
@@ -65,12 +56,12 @@ export function ChangeImpact({ repoUrl, snapshotSha, onCompare, busy, error, has
         {mode === 'commit' ? (
           <div className="cm-field-row">
             <div>
-              <label className="cm-label" htmlFor="impact-base">Eski</label>
+              <label className="cm-label" htmlFor="impact-base">Eski sürüm<InfoTip term="commit" /></label>
               <input id="impact-base" className="cm-input cm-mono" value={base} onChange={(e) => setBase(e.target.value)}
                 placeholder="HEAD~1, v1.2, dal, SHA" spellCheck={false} />
             </div>
             <div>
-              <label className="cm-label" htmlFor="impact-head">Yeni</label>
+              <label className="cm-label" htmlFor="impact-head">Yeni sürüm</label>
               <input id="impact-head" className="cm-input cm-mono" value={head} onChange={(e) => setHead(e.target.value)}
                 placeholder="boş: son commit" spellCheck={false} />
             </div>
@@ -82,9 +73,10 @@ export function ChangeImpact({ repoUrl, snapshotSha, onCompare, busy, error, has
               onChange={(e) => setPr(e.target.value)} placeholder="ör. 243" />
           </>
         )}
-        <p className="cm-hint">
-          Değişen satırlar sembollere eşlenir; etki kenar ağırlıkları ve uzaklıkla skorlanır, kırılan API
-          istemcileri ve çalıştırılması gereken testler listelenir.
+        <p className="cm-hint cm-hint-small">
+          {mode === 'pr'
+            ? 'PR numarasını yazın; PR\'ın değiştirdiği her şeyin etkisi hesaplanır.'
+            : 'Örnek: Eski = HEAD~1, Yeni boş → son commit\'in etkisi.'}
         </p>
         <button className="cm-btn cm-btn-primary" type="submit" disabled={busy || !valid}>
           {busy ? 'Karşılaştırılıyor…' : 'Etkiyi hesapla'}
@@ -94,7 +86,7 @@ export function ChangeImpact({ repoUrl, snapshotSha, onCompare, busy, error, has
 
       {snapshots.length > 0 && (
         <>
-          <div className="cm-subhead">Analiz edilmiş commit'ler</div>
+          <div className="cm-subhead">Daha önce analiz edilen sürümler</div>
           <ul className="cm-hotspots">
             {snapshots.slice(0, 6).map((s) => (
               <li key={s.commit_sha} className="cm-snapshot" title={s.commit_sha}>
@@ -153,11 +145,11 @@ export function Confidence({ repoUrl, snapshotSha, result, onResult }) {
   const relationTotal = relations ? Object.values(relations).reduce((a, b) => a + b, 0) : 0;
 
   return (
-    <Section title="Tahmin güveni">
+    <Section title="Tahminlere ne kadar güvenebilirim?" help="accuracy">
       {!fresh && (
-        <p className="cm-hint">
-          Etki tahminini bu reponun geçmişiyle sınar: bir dosya değiştiğinde, aynı commit'te değişen diğer
-          dosyaları ne kadar doğru buluyor?
+        <p className="cm-intro">
+          CodeMap bu reponun geçmiş commit'lerini kullanarak kendini sınar: bir dosya değiştiğinde aynı commit'te
+          değişen diğer dosyaları ne kadar doğru tahmin ediyor? Birkaç dakika sürebilir.
         </p>
       )}
       {error && <div className="cm-error" role="alert">{error}</div>}
@@ -185,8 +177,8 @@ export function Confidence({ repoUrl, snapshotSha, result, onResult }) {
           )}
           <table className="cm-confidence-table">
             <thead>
-              <tr><th>Yöntem</th><th title="İlk tahminin doğru olma oranı">P@1</th>
-                <th title="İlk 5 tahminin isabeti">P@5</th><th title="İlk doğru tahminin sırasının tersi (ortalama)">MRR</th></tr>
+              <tr><th>Yöntem</th><th title="İlk tahminin doğru olma oranı (P@1)">İlk tahmin</th>
+                <th title="İlk 5 tahminin isabeti (P@5)">İlk 5</th><th title="Doğru cevabın listede ne kadar üstte olduğu (MRR); 100 en iyi">Sıralama</th></tr>
             </thead>
             <tbody>
               {methods.map(([key, m]) => (
@@ -271,7 +263,7 @@ export function Queries({ repoUrl, model, onSelect }) {
   };
 
   return (
-    <Section title="Sorgular">
+    <Section title="Hazır sorgular" intro="Grafa sık sorulan soruları tek tıkla sorun (ör. hangi tabloya kim yazıyor?).">
       <form className="cm-form" onSubmit={run}>
         <select className="cm-input" value={name} onChange={(e) => { setName(e.target.value); setResult(null); setParams({}); }}>
           {queries.map((q) => <option key={q.name} value={q.name}>{q.title}</option>)}

@@ -1,23 +1,15 @@
+import { useState } from 'react';
 import { KINDS, RELATIONS, methodColor, relationInfo } from '../theme.js';
 import { isTopLevel } from '../graph/model.js';
 import { reportUrl } from '../api.js';
 import { ChangeImpact, Confidence, Queries } from './AnalysisPanels.jsx';
+import { InfoTip, Section } from './Help.jsx';
 import { CollapseIcon, DownloadIcon, ExpandIcon, LogoMark } from './icons.jsx';
 
 const RELATION_ORDER = [
   'calls_api', 'handled_by', 'writes_table', 'reads_table', 'maps_to', 'foreign_key', 'calls', 'uses', 'inherits', 'imports_file', 'renders_component', 'contains'];
 
-function Section({ title, children, aside }) {
-  return (
-    <section className="cm-section">
-      <div className="cm-section-head">
-        <h2>{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
+const fmt = (n) => (n ?? 0).toLocaleString('tr-TR');
 
 function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode, setTargetNode, onAnalyze, loading, error }) {
   return (
@@ -28,7 +20,7 @@ function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode, setTa
         onAnalyze();
       }}
     >
-      <label className="cm-label" htmlFor="repo-url">GitHub reposu</label>
+      <label className="cm-label" htmlFor="repo-url">GitHub reposunun adresi</label>
       <input
         id="repo-url"
         className="cm-input"
@@ -40,33 +32,35 @@ function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode, setTa
         autoComplete="off"
         spellCheck={false}
       />
-      <label className="cm-label" htmlFor="repo-branch">Dal, etiket ya da commit</label>
-      <input
-        id="repo-branch"
-        className="cm-input"
-        type="text"
-        placeholder="boşsa varsayılan dal"
-        value={branch}
-        onChange={(e) => setBranch(e.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
       <details className="cm-advanced">
-        <summary>Gelişmiş</summary>
-        <label className="cm-label" htmlFor="target-node">Analizi bir yapıya odakla</label>
+        <summary>Seçenekler</summary>
+        <label className="cm-label" htmlFor="repo-branch">
+          Dal, etiket ya da commit
+          <InfoTip text="Boş bırakırsanız reponun varsayılan dalı (genellikle main) analiz edilir. Kod başka bir dalda ise adını yazın, ör. develop." />
+        </label>
+        <input
+          id="repo-branch"
+          className="cm-input"
+          type="text"
+          placeholder="boşsa varsayılan dal"
+          value={branch}
+          onChange={(e) => setBranch(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <label className="cm-label" htmlFor="target-node">
+          Tek bir yapıya odaklan
+          <InfoTip text="Doluysa yalnızca bu yapı ve ondan etkilenenler gösterilir (ör. OrderService.create). Boş bırakıp haritada tıklamak da aynı sonucu verir." />
+        </label>
         <input
           id="target-node"
           className="cm-input"
           type="text"
-          placeholder="örn. Service.run"
+          placeholder="ör. OrderService.create"
           value={targetNode}
           onChange={(e) => setTargetNode(e.target.value)}
           spellCheck={false}
         />
-        <p className="cm-hint">
-          Doluysa sunucu yalnızca bu yapıyı ve ondan etkilenenleri döndürür. Boş bırakıp haritada seçim
-          yapmak da aynı bilgiyi verir.
-        </p>
       </details>
       <button className="cm-btn cm-btn-primary" type="submit" disabled={loading}>
         {loading ? 'Analiz ediliyor…' : 'Analiz et'}
@@ -76,46 +70,78 @@ function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode, setTa
   );
 }
 
-function Summary({ model, repoLabel }) {
-  const { kindCounts, languageCounts, edgeCount } = model.stats;
+/** Analizden sonra form küçülür: repo adı ve "Başka repo" düğmesi. */
+function RepoBar({ repoLabel, open, onToggle }) {
+  return (
+    <div className="cm-repobar">
+      <div className="cm-repobar-text">
+        <span className="cm-muted">Analiz edilen repo</span>
+        <span className="cm-mono" title={repoLabel}>{repoLabel}</span>
+      </div>
+      <button type="button" className="cm-link-btn" onClick={onToggle}>{open ? 'Kapat' : 'Başka repo'}</button>
+    </div>
+  );
+}
+
+const LANG_COLORS = ['#4F46E5', '#0E7490', '#B45309', '#A21CAF', '#64748B'];
+
+/** Projeyi tek paragrafta anlatır: sayılar cümle içinde, anlamlarıyla. */
+function describe(model, languages, totalFiles) {
+  const k = model.stats.kindCounts;
+  const parts = [`Bu proje ${fmt(k.file)} dosyada ${fmt(k.class)} sınıf ve ${fmt(k.function)} fonksiyon içeriyor`];
+  if (languages.length) {
+    parts[0] += ` (${languages.slice(0, 3).map(([l, c]) => `%${Math.round((c / totalFiles) * 100)} ${l}`).join(', ')})`;
+  }
+  const extra = [];
+  if (k.endpoint) extra.push(`dışarıya ${fmt(k.endpoint)} HTTP uç noktası açıyor`);
+  if (k.table) extra.push(`${fmt(k.table)} veritabanı tablosu kullanıyor`);
+  let text = `${parts[0]}.`;
+  if (extra.length) text += ` Kod ${extra.join(' ve ')}.`;
+  text += ` Yapılar arasında ${fmt(model.stats.edgeCount)} bağlantı bulundu.`;
+  return text;
+}
+
+function Overview({ model, onSelect, selectedId }) {
+  const { kindCounts, languageCounts } = model.stats;
   const totalFiles = Object.values(languageCounts).reduce((a, b) => a + b, 0) || 1;
   const languages = Object.entries(languageCounts).sort((a, b) => b[1] - a[1]);
-  const LANG_COLORS = ['#4F46E5', '#0E7490', '#B45309', '#A21CAF', '#64748B'];
+  const stats = [
+    ['file', 'Dosya', kindCounts.file],
+    ['class', 'Sınıf', kindCounts.class],
+    ['function', 'Fonksiyon', kindCounts.function],
+    ...(kindCounts.endpoint ? [['endpoint', 'Uç nokta', kindCounts.endpoint]] : []),
+    ...(kindCounts.table ? [['table', 'Tablo', kindCounts.table]] : [])
+  ].slice(0, 4);
   return (
-    <Section title="Özet" aside={<span className="cm-repo-label" title={repoLabel}>{repoLabel}</span>}>
-      <div className="cm-stats">
-        {[
-          ['Dosya', kindCounts.file],
-          ['Sınıf', kindCounts.class],
-          ['Fonksiyon', kindCounts.function],
-          ['Bağlantı', edgeCount],
-          ...(kindCounts.endpoint ? [['Uç nokta', kindCounts.endpoint], ['Veri varlığı', model.api?.stats.entities ?? 0]] : []),
-          ...(kindCounts.table ? [['Tablo', kindCounts.table], ['Kolon', kindCounts.column]] : [])
-        ].map(([label, value]) => (
-          <div className="cm-stat" key={label}>
-            <div className="cm-stat-value">{value.toLocaleString('tr-TR')}</div>
-            <div className="cm-stat-label">{label}</div>
-          </div>
-        ))}
-      </div>
-      <div className="cm-langbar" aria-hidden="true">
-        {languages.map(([lang, count], i) => (
-          <span
-            key={lang}
-            style={{ width: `${(count / totalFiles) * 100}%`, background: LANG_COLORS[i % LANG_COLORS.length] }}
-          />
-        ))}
-      </div>
-      <ul className="cm-langs">
-        {languages.map(([lang, count], i) => (
-          <li key={lang}>
-            <span className="cm-dot" style={{ background: LANG_COLORS[i % LANG_COLORS.length] }} />
-            {lang}
-            <span className="cm-muted">{Math.round((count / totalFiles) * 100)}%</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <>
+      <Section title="Proje özeti">
+        <p className="cm-summary-text">{describe(model, languages, totalFiles)}</p>
+        <div className="cm-stats cm-stats-compact">
+          {stats.map(([key, label, value]) => (
+            <div className="cm-stat" key={key}>
+              <div className="cm-stat-value">{fmt(value)}</div>
+              <div className="cm-stat-label">{label}<InfoTip term={key} /></div>
+            </div>
+          ))}
+        </div>
+        <div className="cm-langbar" aria-hidden="true">
+          {languages.map(([lang, count], i) => (
+            <span key={lang} style={{ width: `${(count / totalFiles) * 100}%`, background: LANG_COLORS[i % LANG_COLORS.length] }} />
+          ))}
+        </div>
+        <ul className="cm-langs">
+          {languages.map(([lang, count], i) => (
+            <li key={lang}>
+              <span className="cm-dot" style={{ background: LANG_COLORS[i % LANG_COLORS.length] }} />
+              {lang}
+              <span className="cm-muted">%{Math.round((count / totalFiles) * 100)}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
+      <ReportLinks jobId={model.jobId} />
+    </>
   );
 }
 
@@ -128,24 +154,25 @@ function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
     .concat(Object.keys(model.stats.relationCounts).filter((r) => !RELATIONS[r]));
   return (
     <Section
-      title="Görünüm"
+      title="Haritada ne görünsün?"
+      intro="Kalabalık bir haritayı sadeleştirmek için gruplayın ya da ilgilenmediğiniz türleri kapatın."
       aside={
         <div className="cm-icon-group">
-          <button type="button" className="cm-icon-btn" onClick={actions.expandAll} title="Tüm dosyaları aç">
+          <button type="button" className="cm-icon-btn" onClick={actions.expandAll} title="Tüm dosyaları aç" aria-label="Tüm dosyaları aç">
             <ExpandIcon size={15} />
           </button>
-          <button type="button" className="cm-icon-btn" onClick={actions.collapseAll} title="Tüm dosyaları kapat">
+          <button type="button" className="cm-icon-btn" onClick={actions.collapseAll} title="Tüm dosyaları kapat" aria-label="Tüm dosyaları kapat">
             <CollapseIcon size={15} />
           </button>
         </div>
       }
     >
-      <div className="cm-subhead">Dosyaları grupla</div>
+      <div className="cm-subhead">Dosyaları grupla<InfoTip term="grouping" /></div>
       <div className="cm-segment">
         {GROUPINGS.map(([key, label]) => (
           <button key={key} type="button" className={grouping === key ? 'is-active' : ''}
             disabled={key === 'module' && !hasModules}
-            title={key === 'module' ? 'Birbirine yoğun bağlı dosyalar (Louvain topluluk tespiti)' : undefined}
+            title={key === 'module' ? 'Birbirine yoğun bağlı dosyalar bir arada' : key === 'folder' ? 'Aynı klasördeki dosyalar bir arada' : 'Her dosya ayrı kutu'}
             onClick={() => actions.setGrouping(key)}>
             {label}
           </button>
@@ -153,10 +180,10 @@ function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
       </div>
       <label className="cm-check" style={{ marginTop: 8 }}>
         <input type="checkbox" checked={impactOnly} disabled={!hasImpact} onChange={actions.toggleImpactOnly} />
-        Yalnızca etki yolunu göster
+        Yalnızca seçilen yapıdan etkilenenleri göster
       </label>
 
-      <div className="cm-subhead">Açık dosyalarda göster</div>
+      <div className="cm-subhead">Açılan dosyaların içinde</div>
       <div className="cm-chips">
         {[
           ...(model.stats.kindCounts.endpoint ? ['endpoint'] : []),
@@ -176,26 +203,28 @@ function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
         ))}
       </div>
 
-      <div className="cm-subhead">Bağlantı türleri</div>
-      <ul className="cm-toggles">
-        {relations.map((r) => {
-          const info = relationInfo(r);
-          return (
-            <li key={r}>
-              <label className="cm-check">
-                <input type="checkbox" checked={!hiddenRelations.has(r)} onChange={() => actions.toggleRelation(r)} />
-                <span className="cm-line" style={{ background: info.color }} />
-                {info.label}
-                <span className="cm-muted">{model.stats.relationCounts[r].toLocaleString('tr-TR')}</span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+      <details className="cm-advanced">
+        <summary>Çizgi türleri ({relations.length})</summary>
+        <ul className="cm-toggles">
+          {relations.map((r) => {
+            const info = relationInfo(r);
+            return (
+              <li key={r}>
+                <label className="cm-check">
+                  <input type="checkbox" checked={!hiddenRelations.has(r)} onChange={() => actions.toggleRelation(r)} />
+                  <span className="cm-line" style={{ background: info.color }} />
+                  {info.label}
+                  <span className="cm-muted">{fmt(model.stats.relationCounts[r])}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
 
       <label className="cm-check cm-isolated">
         <input type="checkbox" checked={showIsolated} onChange={actions.toggleIsolated} />
-        Bağlantısız dosyaları göster
+        Hiçbir şeye bağlı olmayan dosyaları da göster
         {!showIsolated && hiddenFiles > 0 && <span className="cm-muted">{hiddenFiles} gizli</span>}
       </label>
     </Section>
@@ -206,10 +235,10 @@ function Hotspots({ model, onSelect, selectedId }) {
   if (!model.hotspots.length) return null;
   const max = model.hotspots[0].dependents;
   return (
-    <Section title="En çok bağımlı olunanlar">
-      <p className="cm-hint">Değiştirildiğinde en fazla yapıyı doğrudan etkileyenler.</p>
+    <Section title="Nereden başlamalı?" help="dependents"
+      intro="En çok kullanılan yapılar. Bunları değiştirmek en fazla yeri etkiler; projeyi anlamak için iyi bir başlangıç noktasıdır.">
       <ul className="cm-hotspots">
-        {model.hotspots.map(({ id, dependents }) => {
+        {model.hotspots.slice(0, 6).map(({ id, dependents }) => {
           const n = model.nodes.get(id);
           const kind = KINDS[n.kind] || KINDS.unknown;
           return (
@@ -225,12 +254,13 @@ function Hotspots({ model, onSelect, selectedId }) {
                   <span className="cm-mono">{isTopLevel(n) ? n.fileName : n.qualname}</span>
                   <span className="cm-bar"><span style={{ width: `${(dependents / max) * 100}%` }} /></span>
                 </span>
-                <span className="cm-hotspot-count">{dependents}</span>
+                <span className="cm-hotspot-count" title={`${dependents} yapı bunu kullanıyor`}>{dependents}</span>
               </button>
             </li>
           );
         })}
       </ul>
+      <p className="cm-hint cm-hint-small">Sağdaki sayı: bu yapıyı kullanan yapı sayısı.</p>
     </Section>
   );
 }
@@ -248,10 +278,11 @@ function ApiLinks({ model, onSelect, selectedId }) {
     .slice(0, 10);
   const unmatched = stats.client_calls - stats.matched_calls;
   return (
-    <Section title="API bağları">
-      <p className="cm-hint">
-        {stats.endpoints} uç nokta, {stats.client_calls} istemci çağrısı. {stats.matched_calls} çağrı projedeki bir
-        uç noktaya bağlandı{unmatched ? `; ${unmatched} çağrı dış servise ya da çözülemeyen bir adrese gidiyor` : ''}.
+    <Section title="API bağları" help="endpoint">
+      <p className="cm-intro">
+        Kod dışarıya <strong>{stats.endpoints} uç nokta</strong> açıyor ve <strong>{stats.client_calls} yerde</strong>
+        <InfoTip term="client_call" /> HTTP isteği gönderiyor. Bu isteklerin {stats.matched_calls} tanesi projedeki bir
+        uç noktaya bağlandı{unmatched ? `; ${unmatched} tanesi dış bir servise ya da adresi çözülemeyen bir yere gidiyor` : ''}.
       </p>
       <ul className="cm-hotspots">
         {endpoints.map(({ n, callers }) => (
@@ -274,6 +305,7 @@ function ApiLinks({ model, onSelect, selectedId }) {
           </li>
         ))}
       </ul>
+      <p className="cm-hint cm-hint-small">Sağdaki sayı: bu uç noktaya istek gönderen yapı sayısı.</p>
     </Section>
   );
 }
@@ -291,10 +323,10 @@ function DatabaseLinks({ model, onSelect, selectedId }) {
     .sort((a, b) => b.writers + b.readers - (a.writers + a.readers) || a.n.name.localeCompare(b.n.name))
     .slice(0, 10);
   return (
-    <Section title="Veritabanı">
-      <p className="cm-hint">
-        {stats.tables} tablo, {stats.columns} kolon{stats.foreign_keys ? `, ${stats.foreign_keys} yabancı anahtar` : ''}.
-        {' '}{stats.mapped_entities} varlık sınıfı tablolara eşlendi; kod {stats.writes} yerde yazıyor, {stats.reads} yerde okuyor.
+    <Section title="Veritabanı" help="table">
+      <p className="cm-intro">
+        <strong>{stats.tables} tablo</strong> ve {stats.columns} kolon bulundu. {stats.mapped_entities} sınıf bir
+        tabloya karşılık geliyor<InfoTip term="entity" />. Kod {stats.writes} yerde tabloya yazıyor, {stats.reads} yerde okuyor.
       </p>
       <ul className="cm-hotspots">
         {tables.map(({ n, writers, readers }) => (
@@ -310,16 +342,12 @@ function DatabaseLinks({ model, onSelect, selectedId }) {
               </span>
               <span className="cm-hotspot-text">
                 <span className="cm-mono">{n.name}</span>
-                <span className="cm-link-meta">{n.dir || n.framework || 'veritabanı'}</span>
-              </span>
-              <span className="cm-hotspot-count" title={`${writers} yapı yazıyor, ${readers} yapı okuyor`}>
-                {writers}/{readers}
+                <span className="cm-link-meta">{writers} yazan · {readers} okuyan</span>
               </span>
             </button>
           </li>
         ))}
       </ul>
-      <p className="cm-hint cm-hint-small">Sayılar: yazan / okuyan yapı.</p>
     </Section>
   );
 }
@@ -347,54 +375,63 @@ function ItemButton({ model, id, onSelect, selectedId, count, countTitle, meta }
 
 const fileName = (id) => id.slice(id.lastIndexOf('/') + 1);
 
-function Architecture({ model, onSelect, selectedId }) {
+function Group({ title, help, intro, children }) {
+  return (
+    <>
+      <div className="cm-arch-sub">{title}{help && <InfoTip term={help} label={title} />}</div>
+      {intro && <p className="cm-hint cm-hint-small">{intro}</p>}
+      {children}
+    </>
+  );
+}
+
+function Quality({ model, onSelect, selectedId }) {
   const metrics = model.metrics;
   const arch = model.architecture;
-  if (!metrics) return null;
+  if (!metrics) return <p className="cm-intro">Bu analizde kalite ölçümleri yok.</p>;
   const s = metrics.summary;
-  const complex = (metrics.hotspots?.complexity || [])
-    .filter((h) => h.value > (metrics.thresholds?.complex_function ?? 10)).slice(0, 5);
+  const limit = metrics.thresholds?.complex_function ?? 10;
+  const complex = (metrics.hotspots?.complexity || []).filter((h) => h.value > limit).slice(0, 5);
   const unstable = (metrics.packages || []).filter((p) => p.ca + p.ce > 0).slice(0, 4);
   const risky = (metrics.risky_files || []).slice(0, 6);
-  const stat = (label, value, title, warn = false) => (
-    <div className={`cm-metric${warn ? ' is-warn' : ''}`} title={title}>
-      <dt>{label}</dt>
+  const stat = (label, value, term, warn = false) => (
+    <div className={`cm-metric${warn ? ' is-warn' : ''}`}>
+      <dt>{label}<InfoTip term={term} label={label} /></dt>
       <dd>{value}</dd>
     </div>
   );
+  const problems = s.cycles + s.god_classes + s.complex_functions + (arch?.summary.violations || 0);
   return (
-    <Section title="Mimari ve metrikler">
+    <Section title="Kod kalitesi"
+      intro={problems
+        ? 'Bakımı zorlaştırabilecek yerler. Kırmızı kutular dikkat edilmesi gereken bulgulardır.'
+        : 'Belirgin bir kalite sorunu bulunmadı. Aşağıdaki sayılar projenin yapısını özetler.'}>
       <dl className="cm-arch-stats">
-        {stat('Döngü', s.cycles, `${s.files_in_cycles} dosya karşılıklı bağımlılık halkasında`, s.cycles > 0)}
-        {stat('God Class', s.god_classes, 'WMC, ATFD ve TCC eşiklerinin üçünü de aşan sınıflar', s.god_classes > 0)}
-        {stat('Karmaşık fonksiyon', s.complex_functions, `Döngüsel karmaşıklığı ${metrics.thresholds?.complex_function ?? 10} üstü`)}
-        {stat('Ort. karmaşıklık', s.avg_complexity, 'Fonksiyon başına ortalama CC')}
-        {stat('Bağımlılık derinliği', s.depth, 'Döngüler tek düğüme indirgendikten sonra en uzun bağımlılık zinciri')}
-        {stat('Genişlik', s.width, 'Aynı derinlikteki en fazla dosya')}
-        {s.modules !== undefined && stat('Modül kümesi', s.modules,
-          `Louvain topluluk tespiti; modülerlik Q = ${s.modularity}`)}
-        {arch && stat('Kural ihlali', arch.summary.violations, 'architecture.yml kurallarına aykırı dosya bağımlılıkları',
-          arch.summary.violations > 0)}
+        {stat('Döngüsel bağımlılık', s.cycles, 'cycle', s.cycles > 0)}
+        {stat('Aşırı büyük sınıf', s.god_classes, 'god_class', s.god_classes > 0)}
+        {stat(`Karmaşık fonksiyon (>${limit})`, s.complex_functions, 'complexity', s.complex_functions > 0)}
+        {stat('Ort. karmaşıklık', s.avg_complexity, 'complexity')}
+        {stat('Bağımlılık derinliği', s.depth, 'depth')}
+        {s.modules !== undefined && stat('Modül kümesi', s.modules, 'module')}
+        {arch && stat('Kural ihlali', arch.summary.violations, 'violation', arch.summary.violations > 0)}
       </dl>
 
       {risky.length > 0 && (
-        <>
-          <div className="cm-arch-sub">Değişmesi en riskli dosyalar</div>
+        <Group title="Değiştirmesi en riskli dosyalar" help="risky_file">
           <ul className="cm-hotspots">
             {risky.map((r) => (
               <li key={r.id}>
                 <ItemButton model={model} id={r.id} onSelect={onSelect} selectedId={selectedId}
-                  meta={`Ca ${r.ca} · toplam CC ${r.complexity}`} count={r.score}
-                  countTitle="Risk = Ca × toplam karmaşıklık" />
+                  meta={`${r.ca} dosya buna bağlı · karmaşıklık ${r.complexity}`} count={r.score}
+                  countTitle="Risk puanı = bağlı dosya × toplam karmaşıklık" />
               </li>
             ))}
           </ul>
-        </>
+        </Group>
       )}
 
       {arch && arch.violations.length > 0 && (
-        <>
-          <div className="cm-arch-sub">Kural ihlalleri</div>
+        <Group title="Kural ihlalleri" help="violation">
           <ul className="cm-hotspots">
             {arch.violations.slice(0, 5).map((v) => (
               <li key={`${v.source}|${v.target}`}>
@@ -404,68 +441,68 @@ function Architecture({ model, onSelect, selectedId }) {
               </li>
             ))}
           </ul>
-        </>
+        </Group>
       )}
 
       {metrics.cycles.length > 0 && (
-        <>
-          <div className="cm-arch-sub">Döngüsel bağımlılıklar</div>
+        <Group title="Döngüsel bağımlılıklar" help="cycle">
           <ul className="cm-hotspots">
             {metrics.cycles.slice(0, 4).map((c) => (
               <li key={c.members[0]}>
                 <ItemButton model={model} id={c.members[0]} onSelect={onSelect} selectedId={selectedId}
-                  meta={`${c.size} dosya · ${c.packages.slice(0, 2).join(', ')}${c.packages.length > 2 ? '…' : ''}`}
+                  meta={`${c.size} dosya birbirine bağlı · ${c.members.slice(1, 3).map(fileName).join(', ')}${c.size > 3 ? '…' : ''}`}
                   count={c.size} countTitle={c.members.join('\n')} />
               </li>
             ))}
           </ul>
-        </>
+        </Group>
       )}
 
       {metrics.god_classes.length > 0 && (
-        <>
-          <div className="cm-arch-sub">God Class</div>
+        <Group title="Aşırı büyük sınıflar" help="god_class">
           <ul className="cm-hotspots">
             {metrics.god_classes.slice(0, 4).map((c) => (
               <li key={c.id}>
                 <ItemButton model={model} id={c.id} onSelect={onSelect} selectedId={selectedId}
-                  meta={`WMC ${c.wmc} · ATFD ${c.atfd} · TCC ${c.tcc}`} count={c.wmc} countTitle="WMC" />
+                  meta={`toplam karmaşıklık ${c.wmc} · başka sınıflardan ${c.atfd} veri`} count={c.wmc}
+                  countTitle={`WMC ${c.wmc} · ATFD ${c.atfd} · TCC ${c.tcc}`} />
               </li>
             ))}
           </ul>
-        </>
+        </Group>
       )}
 
       {complex.length > 0 && (
-        <>
-          <div className="cm-arch-sub">En karmaşık fonksiyonlar</div>
+        <Group title="En karmaşık fonksiyonlar" help="complexity">
           <ul className="cm-hotspots">
             {complex.map((h) => (
               <li key={h.id}>
                 <ItemButton model={model} id={h.id} onSelect={onSelect} selectedId={selectedId}
-                  count={h.value} countTitle="Döngüsel karmaşıklık" />
+                  count={h.value} countTitle="Karar noktası sayısı (döngüsel karmaşıklık)" />
               </li>
             ))}
           </ul>
-        </>
+        </Group>
       )}
 
       {unstable.length > 0 && (
-        <>
-          <div className="cm-arch-sub">Ana diziden en uzak paketler</div>
-          <ul className="cm-hotspots">
-            {unstable.map((p) => (
-              <li key={p.name} className="cm-hotspot" title={`Ca ${p.ca} · Ce ${p.ce} · A ${p.abstractness ?? '-'}`}>
-                <span className="cm-hotspot-text">
-                  <span className="cm-mono">{p.name || 'kök dizin'}</span>
-                  <span className="cm-link-meta">I {p.instability} · A {p.abstractness ?? '–'} · {p.files} dosya</span>
-                </span>
-                <span className="cm-hotspot-count" title="D = |A + I - 1|">{p.distance ?? '–'}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="cm-hint cm-hint-small">D: ana diziye uzaklık (|A + I − 1|); 0 ideal.</p>
-        </>
+        <details className="cm-advanced">
+          <summary>İleri düzey: paket dengesi</summary>
+          <Group title="Ana diziden en uzak paketler" help="distance"
+            intro="0 ideal, 1 en kötü. I: kararsızlık, A: soyutluk.">
+            <ul className="cm-hotspots">
+              {unstable.map((p) => (
+                <li key={p.name} className="cm-hotspot" title={`Ca ${p.ca} · Ce ${p.ce} · A ${p.abstractness ?? '-'}`}>
+                  <span className="cm-hotspot-text">
+                    <span className="cm-mono">{p.name || 'kök dizin'}</span>
+                    <span className="cm-link-meta">I {p.instability} · A {p.abstractness ?? '–'} · {p.files} dosya</span>
+                  </span>
+                  <span className="cm-hotspot-count" title="D = |A + I - 1|">{p.distance ?? '–'}</span>
+                </li>
+              ))}
+            </ul>
+          </Group>
+        </details>
       )}
     </Section>
   );
@@ -474,51 +511,105 @@ function Architecture({ model, onSelect, selectedId }) {
 function ReportLinks({ jobId }) {
   if (!jobId) return null;
   return (
-    <div className="cm-btn-row">
+    <div className="cm-btn-row cm-report-links">
       <a className="cm-btn-ghost" href={reportUrl(jobId, 'html')} target="_blank" rel="noreferrer"
         title="Tek sayfa rapor; tarayıcıdan PDF olarak yazdırılabilir">
-        <DownloadIcon size={14} /> Analiz raporu
+        <DownloadIcon size={14} /> Raporu indir
       </a>
-      <a className="cm-btn-ghost" href={reportUrl(jobId, 'json')}>
+      <a className="cm-btn-ghost" href={reportUrl(jobId, 'json')} title="Ham veri (JSON)">
         <DownloadIcon size={14} /> JSON
       </a>
     </div>
   );
 }
 
+const TABS = [
+  ['overview', 'Genel'],
+  ['impact', 'Etki'],
+  ['links', 'API · Veri'],
+  ['quality', 'Kalite'],
+  ['view', 'Görünüm']
+];
+
 export default function Sidebar(props) {
   const { model, repoLabel, filters, actions, hiddenFiles, onSelect, selectedId, impactProps, hasImpact,
     accuracy, setAccuracy } = props;
+  const [tab, setTab] = useState('overview');
+  const [formOpen, setFormOpen] = useState(false);
+  const hasLinks = !!(model && ((model.api?.stats.endpoints || model.api?.stats.client_calls) || model.database?.stats.tables));
+  const tabs = TABS.filter(([key]) => key !== 'links' || hasLinks);
+
+  // Yeni analiz gelince Genel sekmesine dönülür ve form kapanır
+  const [seenModel, setSeenModel] = useState(model);
+  if (seenModel !== model) {
+    setSeenModel(model);
+    setTab('overview');
+    setFormOpen(false);
+  }
+  const current = tabs.some(([key]) => key === tab) ? tab : 'overview';
+
   return (
     <aside className="cm-sidebar">
       <header className="cm-brand">
         <LogoMark />
         <div>
           <div className="cm-brand-name">CodeMap</div>
-          <div className="cm-brand-sub">API ImpactGuard · statik etki analizi</div>
+          <div className="cm-brand-sub">Kod haritası ve değişiklik etkisi</div>
         </div>
       </header>
-      <div className="cm-sidebar-scroll">
-        <Section title="Analiz">
-          <AnalyzeForm {...props} />
-        </Section>
-        {model && (
-          <>
-            <Summary model={model} repoLabel={repoLabel} />
-            <ReportLinks jobId={model.jobId} />
-            <ChangeImpact {...impactProps} />
-            <Confidence repoUrl={impactProps.repoUrl} snapshotSha={impactProps.snapshotSha}
-              result={accuracy} onResult={setAccuracy} />
-            <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
-            <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
-            <Architecture model={model} onSelect={onSelect} selectedId={selectedId} />
-            <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles}
-              hasImpact={hasImpact} />
-            <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
-            <Queries repoUrl={impactProps.repoUrl} model={model} onSelect={onSelect} />
-          </>
-        )}
-      </div>
+      {model ? (
+        <>
+          <div className="cm-sidebar-top">
+            <RepoBar repoLabel={repoLabel} open={formOpen} onToggle={() => setFormOpen((v) => !v)} />
+            {formOpen && <AnalyzeForm {...props} />}
+            {!formOpen && props.error && <div className="cm-error" role="alert">{props.error}</div>}
+            <nav className="cm-navtabs" role="tablist" aria-label="Analiz bölümleri">
+              {tabs.map(([key, label]) => (
+                <button key={key} type="button" role="tab" aria-selected={current === key}
+                  className={current === key ? 'is-active' : ''} onClick={() => setTab(key)}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </div>
+          <div className="cm-sidebar-scroll" role="tabpanel">
+            {current === 'overview' && <Overview model={model} onSelect={onSelect} selectedId={selectedId} />}
+            {current === 'impact' && (
+              <>
+                <ChangeImpact {...impactProps} />
+                <Confidence repoUrl={impactProps.repoUrl} snapshotSha={impactProps.snapshotSha}
+                  result={accuracy} onResult={setAccuracy} />
+              </>
+            )}
+            {current === 'links' && (
+              <>
+                <ApiLinks model={model} onSelect={onSelect} selectedId={selectedId} />
+                <DatabaseLinks model={model} onSelect={onSelect} selectedId={selectedId} />
+              </>
+            )}
+            {current === 'quality' && (
+              <>
+                <Quality model={model} onSelect={onSelect} selectedId={selectedId} />
+                <details className="cm-advanced cm-section">
+                  <summary>İleri düzey: hazır graf sorguları</summary>
+                  <Queries repoUrl={impactProps.repoUrl} model={model} onSelect={onSelect} />
+                </details>
+              </>
+            )}
+            {current === 'view' && (
+              <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles}
+                hasImpact={hasImpact} />
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="cm-sidebar-scroll">
+          <Section title="Bir repo analiz edin"
+            intro="Herkese açık bir GitHub reposunun adresini yapıştırın. Analiz birkaç saniye ile birkaç dakika sürer.">
+            <AnalyzeForm {...props} />
+          </Section>
+        </div>
+      )}
     </aside>
   );
 }
