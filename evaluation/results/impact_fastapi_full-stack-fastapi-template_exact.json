@@ -1,0 +1,208 @@
+{
+ "repo": "github.com/fastapi/full-stack-fastapi-template",
+ "head": "19245037d83a87900fa78a23940a315cc98c8cc4",
+ "mode": "exact",
+ "commits_requested": 1000,
+ "seconds": 115.6,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 1000,
+  "used": 59,
+  "too_small": 4,
+  "too_large": 0,
+  "no_graph": 937
+ },
+ "queries": 226,
+ "window": {
+  "from": 1721608565,
+  "to": 1791474625
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.1947,
+   "r@1": 0.0714,
+   "p@5": 0.0903,
+   "r@5": 0.1243,
+   "p@10": 0.0553,
+   "r@10": 0.1545,
+   "map": 0.1145,
+   "mrr": 0.247,
+   "recall": 0.181,
+   "precision": 0.1536,
+   "predicted": 5.2301
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.1903,
+   "r@1": 0.0643,
+   "p@5": 0.0947,
+   "r@5": 0.1314,
+   "p@10": 0.0593,
+   "r@10": 0.1621,
+   "map": 0.1162,
+   "mrr": 0.2545,
+   "recall": 0.185,
+   "precision": 0.1303,
+   "predicted": 6.5398
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.1947,
+   "r@1": 0.0654,
+   "p@5": 0.0876,
+   "r@5": 0.1142,
+   "p@10": 0.0553,
+   "r@10": 0.1437,
+   "map": 0.1092,
+   "mrr": 0.2392,
+   "recall": 0.164,
+   "precision": 0.1197,
+   "predicted": 6.0133
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3186,
+   "r@1": 0.0737,
+   "p@5": 0.2442,
+   "r@5": 0.277,
+   "p@10": 0.2075,
+   "r@10": 0.4356,
+   "map": 0.3185,
+   "mrr": 0.4394,
+   "recall": 1.0,
+   "precision": 0.0384,
+   "predicted": 121.2876
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 421,
+   "correct": 75,
+   "precision": 0.1781
+  },
+  "medium": {
+   "predicted": 364,
+   "correct": 53,
+   "precision": 0.1456
+  },
+  "low": {
+   "predicted": 397,
+   "correct": 19,
+   "precision": 0.0479
+  }
+ },
+ "relations": {
+  "dependent": 152,
+  "dependency": 183,
+  "sibling": 382,
+  "unrelated": 285
+ },
+ "examples": [
+  {
+   "commit": "f8dd304eeb87ba784a33a6a22504c9a07a363c54",
+   "subject": "♻️ Simplify database readiness checks (#2460)",
+   "seed": "backend/app/backend_pre_start.py",
+   "truth": [
+    "backend/app/core/db.py",
+    "backend/app/tests_pre_start.py",
+    "backend/tests/scripts/test_backend_pre_start.py",
+    "backend/tests/scripts/test_test_pre_start.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/tests/scripts/test_backend_pre_start.py",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "f8dd304eeb87ba784a33a6a22504c9a07a363c54",
+   "subject": "♻️ Simplify database readiness checks (#2460)",
+   "seed": "backend/app/core/db.py",
+   "truth": [
+    "backend/app/backend_pre_start.py",
+    "backend/app/tests_pre_start.py",
+    "backend/tests/scripts/test_backend_pre_start.py",
+    "backend/tests/scripts/test_test_pre_start.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/app/initial_data.py",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "backend/tests/conftest.py",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "backend/app/backend_pre_start.py",
+     "score": 0.255,
+     "hit": true
+    },
+    {
+     "file": "backend/app/api/deps.py",
+     "score": 0.255,
+     "hit": false
+    },
+    {
+     "file": "backend/app/tests_pre_start.py",
+     "score": 0.255,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "f8dd304eeb87ba784a33a6a22504c9a07a363c54",
+   "subject": "♻️ Simplify database readiness checks (#2460)",
+   "seed": "backend/app/tests_pre_start.py",
+   "truth": [
+    "backend/app/backend_pre_start.py",
+    "backend/app/core/db.py",
+    "backend/tests/scripts/test_backend_pre_start.py",
+    "backend/tests/scripts/test_test_pre_start.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/tests/scripts/test_test_pre_start.py",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "7c11b644a3e6d30ab4dcc27927b7c8fdfb37da1b",
+   "subject": "✅ Simplify password reset E2E tests (#2453)",
+   "seed": "frontend/tests/utils/mailpit.ts",
+   "truth": [
+    "frontend/tests/reset-password.spec.ts"
+   ],
+   "predicted": [
+    {
+     "file": "frontend/tests/reset-password.spec.ts",
+     "score": 0.959,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "981ae061b442cdd77ed410a1c42aa8a7f079729e",
+   "subject": "♻️ Replace Mailcatcher with Mailpit for local email testing (#2436)",
+   "seed": "frontend/tests/utils/mailcatcher.ts",
+   "truth": [
+    "frontend/tests/reset-password.spec.ts"
+   ],
+   "predicted": [
+    {
+     "file": "frontend/tests/reset-password.spec.ts",
+     "score": 0.912,
+     "hit": true
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

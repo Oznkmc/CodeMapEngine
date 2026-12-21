@@ -3,100 +3,100 @@
  "head": "313886e99befb94be6cd45f085c98e0019f59829",
  "mode": "current_graph",
  "commits_requested": 1000,
- "seconds": 25.0,
- "date": "2026-12-20",
+ "seconds": 55.5,
+ "date": "2026-12-21",
  "commits": {
   "total": 279,
-  "used": 44,
-  "too_small": 201,
+  "used": 45,
+  "too_small": 200,
   "too_large": 34,
   "no_graph": 0
  },
- "queries": 387,
+ "queries": 389,
  "window": {
-  "from": 1531380671,
+  "from": 1515052966,
   "to": 1667290899
  },
  "methods": {
   "cig": {
    "label": "Ağırlıklı etki (CodeMap)",
-   "p@1": 0.1809,
-   "r@1": 0.0263,
-   "p@5": 0.1261,
-   "r@5": 0.0828,
-   "p@10": 0.0791,
-   "r@10": 0.0981,
-   "map": 0.0678,
-   "mrr": 0.2572,
-   "recall": 0.1232,
-   "precision": 0.0911,
-   "predicted": 12.2403
+   "p@1": 0.1645,
+   "r@1": 0.0256,
+   "p@5": 0.1234,
+   "r@5": 0.0849,
+   "p@10": 0.0787,
+   "r@10": 0.1034,
+   "map": 0.0683,
+   "mrr": 0.2471,
+   "recall": 0.1324,
+   "precision": 0.0825,
+   "predicted": 12.9974
   },
   "reach": {
    "label": "Ağırlıksız erişilebilirlik",
-   "p@1": 0.1602,
-   "r@1": 0.0216,
-   "p@5": 0.1328,
-   "r@5": 0.0879,
-   "p@10": 0.0809,
-   "r@10": 0.1019,
-   "map": 0.0666,
-   "mrr": 0.2479,
-   "recall": 0.1242,
-   "precision": 0.0891,
-   "predicted": 13.1964
+   "p@1": 0.1594,
+   "r@1": 0.0232,
+   "p@5": 0.1332,
+   "r@5": 0.0904,
+   "p@10": 0.082,
+   "r@10": 0.1059,
+   "map": 0.0694,
+   "mrr": 0.2494,
+   "recall": 0.1334,
+   "precision": 0.0808,
+   "predicted": 13.9486
   },
   "imports": {
    "label": "Yalnızca import grafı",
-   "p@1": 0.1059,
-   "r@1": 0.0117,
-   "p@5": 0.0522,
-   "r@5": 0.0302,
-   "p@10": 0.0282,
-   "r@10": 0.0323,
-   "map": 0.0242,
-   "mrr": 0.1337,
-   "recall": 0.033,
-   "precision": 0.0891,
-   "predicted": 1.3359
+   "p@1": 0.108,
+   "r@1": 0.0142,
+   "p@5": 0.0524,
+   "r@5": 0.0327,
+   "p@10": 0.0283,
+   "r@10": 0.0347,
+   "map": 0.0267,
+   "mrr": 0.1356,
+   "recall": 0.0354,
+   "precision": 0.09,
+   "predicted": 1.3368
   },
   "folder": {
    "label": "Aynı klasör",
-   "p@1": 0.447,
-   "r@1": 0.0528,
-   "p@5": 0.3912,
-   "r@5": 0.2184,
-   "p@10": 0.2801,
-   "r@10": 0.3085,
-   "map": 0.2739,
-   "mrr": 0.5318,
+   "p@1": 0.4499,
+   "r@1": 0.0577,
+   "p@5": 0.3902,
+   "r@5": 0.2224,
+   "p@10": 0.2792,
+   "r@10": 0.3121,
+   "map": 0.2776,
+   "mrr": 0.5342,
    "recall": 1.0,
-   "precision": 0.0165,
-   "predicted": 702.0
+   "precision": 0.0163,
+   "predicted": 704.0
   }
  },
  "calibration": {
   "high": {
-   "predicted": 1990,
-   "correct": 274,
-   "precision": 0.1377
+   "predicted": 2168,
+   "correct": 280,
+   "precision": 0.1292
   },
   "medium": {
-   "predicted": 1310,
-   "correct": 102,
-   "precision": 0.0779
+   "predicted": 1391,
+   "correct": 104,
+   "precision": 0.0748
   },
   "low": {
-   "predicted": 1437,
-   "correct": 33,
-   "precision": 0.023
+   "predicted": 1497,
+   "correct": 39,
+   "precision": 0.0261
   }
  },
  "relations": {
-  "dependent": 413,
-  "dependency": 487,
-  "sibling": 1227,
-  "unrelated": 2347
+  "dependent": 427,
+  "dependency": 516,
+  "sibling": 1223,
+  "unrelated": 2310
  },
  "examples": [
   {

@@ -1,0 +1,227 @@
+{
+ "repo": "github.com/dotnet/eshop",
+ "head": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+ "mode": "current_graph",
+ "commits_requested": 1000,
+ "seconds": 21.1,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 374,
+  "used": 68,
+  "too_small": 300,
+  "too_large": 6,
+  "no_graph": 0
+ },
+ "queries": 412,
+ "window": {
+  "from": 1698774466,
+  "to": 1795123237
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.1602,
+   "r@1": 0.0325,
+   "p@5": 0.083,
+   "r@5": 0.0795,
+   "p@10": 0.0444,
+   "r@10": 0.0833,
+   "map": 0.0621,
+   "mrr": 0.2142,
+   "recall": 0.0874,
+   "precision": 0.1636,
+   "predicted": 2.3447
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.1869,
+   "r@1": 0.034,
+   "p@5": 0.084,
+   "r@5": 0.0803,
+   "p@10": 0.0451,
+   "r@10": 0.084,
+   "map": 0.0633,
+   "mrr": 0.2333,
+   "recall": 0.0874,
+   "precision": 0.1636,
+   "predicted": 2.3447
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.0049,
+   "r@1": 0.0007,
+   "p@5": 0.0015,
+   "r@5": 0.0009,
+   "p@10": 0.0007,
+   "r@10": 0.0009,
+   "map": 0.0009,
+   "mrr": 0.0049,
+   "recall": 0.0009,
+   "precision": 0.0049,
+   "predicted": 0.0121
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3519,
+   "r@1": 0.0487,
+   "p@5": 0.285,
+   "r@5": 0.1687,
+   "p@10": 0.2303,
+   "r@10": 0.2661,
+   "map": 0.2577,
+   "mrr": 0.4371,
+   "recall": 1.0,
+   "precision": 0.0148,
+   "predicted": 554.0
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 613,
+   "correct": 127,
+   "precision": 0.2072
+  },
+  "medium": {
+   "predicted": 254,
+   "correct": 61,
+   "precision": 0.2402
+  },
+  "low": {
+   "predicted": 99,
+   "correct": 10,
+   "precision": 0.101
+  }
+ },
+ "relations": {
+  "dependent": 198,
+  "dependency": 242,
+  "sibling": 547,
+  "unrelated": 2401
+ },
+ "examples": [
+  {
+   "commit": "ab10e4c68fd26369578ebfb3fd1ccf3b867d0444",
+   "subject": "Update to Aspire 17.0 and refresh dependencies (#1078)",
+   "seed": "src/eShop.AppHost/Extensions.cs",
+   "truth": [
+    "src/eShop.AppHost/AppHost.cs",
+    "tests/Ordering.FunctionalTests/OrderingApiFixture.cs",
+    "tests/Shared/RepositoryPaths.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.AppHost/AppHost.cs",
+     "score": 0.998,
+     "hit": true
+    },
+    {
+     "file": "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs",
+     "score": 0.927,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "ab10e4c68fd26369578ebfb3fd1ccf3b867d0444",
+   "subject": "Update to Aspire 17.0 and refresh dependencies (#1078)",
+   "seed": "tests/Shared/RepositoryPaths.cs",
+   "truth": [
+    "src/eShop.AppHost/AppHost.cs",
+    "src/eShop.AppHost/Extensions.cs",
+    "tests/Ordering.FunctionalTests/OrderingApiFixture.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs",
+     "score": 0.828,
+     "hit": true
+    },
+    {
+     "file": "tests/Ordering.FunctionalTests/OrderingApiFixture.cs",
+     "score": 0.828,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "913acea66708a59595351174cee9b29f37179d29",
+   "subject": "Confine catalog picture reads to Pics (#1061)",
+   "seed": "src/Catalog.API/Apis/CatalogApi.cs",
+   "truth": [
+    "src/Catalog.API/Program.cs",
+    "tests/Catalog.FunctionalTests/CatalogApiTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "tests/Catalog.FunctionalTests/CatalogApiTests.cs",
+     "score": 0.994,
+     "hit": true
+    },
+    {
+     "file": "src/Catalog.API/Program.cs",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "dc7ea499cd356924fb6689b3702964a5869dbae9",
+   "subject": "Update to Aspire 13.6.0 (#1039)",
+   "seed": "src/eShop.AppHost/Extensions.cs",
+   "truth": [
+    "src/eShop.AppHost/AppHost.cs",
+    "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+    "src/eShop.ServiceDefaults/OpenApiOptionsExtensions.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.AppHost/AppHost.cs",
+     "score": 0.998,
+     "hit": true
+    },
+    {
+     "file": "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs",
+     "score": 0.927,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "dc7ea499cd356924fb6689b3702964a5869dbae9",
+   "subject": "Update to Aspire 13.6.0 (#1039)",
+   "seed": "src/eShop.ServiceDefaults/OpenApiOptionsExtensions.cs",
+   "truth": [
+    "src/eShop.AppHost/AppHost.cs",
+    "src/eShop.AppHost/Extensions.cs",
+    "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+     "score": 0.999,
+     "hit": true
+    },
+    {
+     "file": "src/Catalog.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    },
+    {
+     "file": "src/Webhooks.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    },
+    {
+     "file": "src/Ordering.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

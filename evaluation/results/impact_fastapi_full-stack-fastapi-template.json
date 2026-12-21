@@ -1,0 +1,226 @@
+{
+ "repo": "github.com/fastapi/full-stack-fastapi-template",
+ "head": "19245037d83a87900fa78a23940a315cc98c8cc4",
+ "mode": "current_graph",
+ "commits_requested": 1000,
+ "seconds": 11.5,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 1000,
+  "used": 54,
+  "too_small": 941,
+  "too_large": 5,
+  "no_graph": 0
+ },
+ "queries": 226,
+ "window": {
+  "from": 1721608565,
+  "to": 1791474625
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.177,
+   "r@1": 0.0623,
+   "p@5": 0.0885,
+   "r@5": 0.1204,
+   "p@10": 0.0527,
+   "r@10": 0.151,
+   "map": 0.1076,
+   "mrr": 0.2265,
+   "recall": 0.1806,
+   "precision": 0.1511,
+   "predicted": 4.3053
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.1903,
+   "r@1": 0.0588,
+   "p@5": 0.0929,
+   "r@5": 0.1258,
+   "p@10": 0.0588,
+   "r@10": 0.1669,
+   "map": 0.1098,
+   "mrr": 0.241,
+   "recall": 0.1834,
+   "precision": 0.1474,
+   "predicted": 4.5841
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.1858,
+   "r@1": 0.0605,
+   "p@5": 0.0814,
+   "r@5": 0.1079,
+   "p@10": 0.0518,
+   "r@10": 0.1468,
+   "map": 0.102,
+   "mrr": 0.2189,
+   "recall": 0.1572,
+   "precision": 0.1331,
+   "predicted": 3.4867
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3673,
+   "r@1": 0.0714,
+   "p@5": 0.3044,
+   "r@5": 0.263,
+   "p@10": 0.2628,
+   "r@10": 0.4474,
+   "map": 0.3616,
+   "mrr": 0.4743,
+   "recall": 1.0,
+   "precision": 0.0346,
+   "predicted": 150.0
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 465,
+   "correct": 93,
+   "precision": 0.2
+  },
+  "medium": {
+   "predicted": 321,
+   "correct": 40,
+   "precision": 0.1246
+  },
+  "low": {
+   "predicted": 187,
+   "correct": 8,
+   "precision": 0.0428
+  }
+ },
+ "relations": {
+  "dependent": 144,
+  "dependency": 146,
+  "sibling": 464,
+  "unrelated": 420
+ },
+ "examples": [
+  {
+   "commit": "7c11b644a3e6d30ab4dcc27927b7c8fdfb37da1b",
+   "subject": "✅ Simplify password reset E2E tests (#2453)",
+   "seed": "frontend/tests/utils/mailpit.ts",
+   "truth": [
+    "frontend/tests/reset-password.spec.ts"
+   ],
+   "predicted": [
+    {
+     "file": "frontend/tests/reset-password.spec.ts",
+     "score": 0.762,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "981ae061b442cdd77ed410a1c42aa8a7f079729e",
+   "subject": "♻️ Replace Mailcatcher with Mailpit for local email testing (#2436)",
+   "seed": "frontend/tests/utils/mailpit.ts",
+   "truth": [
+    "frontend/tests/reset-password.spec.ts"
+   ],
+   "predicted": [
+    {
+     "file": "frontend/tests/reset-password.spec.ts",
+     "score": 0.762,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "d85803bf642102ecbc01ea676501106ae12a5e1d",
+   "subject": "♻️ Simplify CORS configuration (#2429)",
+   "seed": "backend/app/core/config.py",
+   "truth": [
+    "backend/app/main.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/app/main.py",
+     "score": 0.384,
+     "hit": true
+    },
+    {
+     "file": "backend/tests/api/routes/test_private.py",
+     "score": 0.384,
+     "hit": false
+    },
+    {
+     "file": "backend/tests/utils/utils.py",
+     "score": 0.384,
+     "hit": false
+    },
+    {
+     "file": "backend/app/api/main.py",
+     "score": 0.384,
+     "hit": false
+    },
+    {
+     "file": "backend/app/core/security.py",
+     "score": 0.384,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "e95e501951a0ba2357a9566fae4318a7dd39e8a2",
+   "subject": "♻️ Use FASTAPI_ENV for development (#2427)",
+   "seed": "backend/app/api/main.py",
+   "truth": [
+    "backend/app/core/config.py",
+    "backend/app/main.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/app/main.py",
+     "score": 0.255,
+     "hit": true
+    },
+    {
+     "file": "backend/tests/conftest.py",
+     "score": 0.065,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "e95e501951a0ba2357a9566fae4318a7dd39e8a2",
+   "subject": "♻️ Use FASTAPI_ENV for development (#2427)",
+   "seed": "backend/app/core/config.py",
+   "truth": [
+    "backend/app/api/main.py",
+    "backend/app/main.py"
+   ],
+   "predicted": [
+    {
+     "file": "backend/app/main.py",
+     "score": 0.384,
+     "hit": true
+    },
+    {
+     "file": "backend/tests/api/routes/test_private.py",
+     "score": 0.384,
+     "hit": false
+    },
+    {
+     "file": "backend/tests/utils/utils.py",
+     "score": 0.384,
+     "hit": false
+    },
+    {
+     "file": "backend/app/api/main.py",
+     "score": 0.384,
+     "hit": true
+    },
+    {
+     "file": "backend/app/core/security.py",
+     "score": 0.384,
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

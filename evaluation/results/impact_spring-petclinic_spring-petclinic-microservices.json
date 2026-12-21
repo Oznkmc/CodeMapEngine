@@ -1,0 +1,235 @@
+{
+ "repo": "github.com/spring-petclinic/spring-petclinic-microservices",
+ "head": "68549f192d730d9967c6fcde58cdcbb1ffb07e8c",
+ "mode": "current_graph",
+ "commits_requested": 1000,
+ "seconds": 10.4,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 708,
+  "used": 34,
+  "too_small": 668,
+  "too_large": 6,
+  "no_graph": 0
+ },
+ "queries": 183,
+ "window": {
+  "from": 1478975230,
+  "to": 1796367818
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.2131,
+   "r@1": 0.0428,
+   "p@5": 0.1224,
+   "r@5": 0.0966,
+   "p@10": 0.071,
+   "r@10": 0.1076,
+   "map": 0.0831,
+   "mrr": 0.2687,
+   "recall": 0.1082,
+   "precision": 0.1913,
+   "predicted": 2.0164
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.2186,
+   "r@1": 0.0382,
+   "p@5": 0.1246,
+   "r@5": 0.0979,
+   "p@10": 0.071,
+   "r@10": 0.1076,
+   "map": 0.0814,
+   "mrr": 0.2723,
+   "recall": 0.1082,
+   "precision": 0.1906,
+   "predicted": 2.0383
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.1093,
+   "r@1": 0.015,
+   "p@5": 0.047,
+   "r@5": 0.0367,
+   "p@10": 0.0235,
+   "r@10": 0.0367,
+   "map": 0.0287,
+   "mrr": 0.1384,
+   "recall": 0.0367,
+   "precision": 0.1037,
+   "predicted": 0.5792
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3443,
+   "r@1": 0.0621,
+   "p@5": 0.3016,
+   "r@5": 0.2468,
+   "p@10": 0.2508,
+   "r@10": 0.3863,
+   "map": 0.3154,
+   "mrr": 0.5007,
+   "recall": 1.0,
+   "precision": 0.0785,
+   "predicted": 87.0
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 202,
+   "correct": 67,
+   "precision": 0.3317
+  },
+  "medium": {
+   "predicted": 89,
+   "correct": 40,
+   "precision": 0.4494
+  },
+  "low": {
+   "predicted": 78,
+   "correct": 24,
+   "precision": 0.3077
+  }
+ },
+ "relations": {
+  "dependent": 131,
+  "dependency": 131,
+  "sibling": 132,
+  "unrelated": 856
+ },
+ "examples": [
+  {
+   "commit": "fe0ec6131e0d7e6ff48bb0bee77bb40abc9ad6a0",
+   "subject": "Show pet validation errors in frontend",
+   "seed": "spring-petclinic-api-gateway/src/main/resources/static/scripts/state/errors.js",
+   "truth": [
+    "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+     "score": 0.898,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/OwnerFormPage.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/components/ChatBox.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/VisitsPage.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/RootApp.js",
+     "score": 0.255,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "e8b747ab522721076cacb5cf688eb8a54ba8c5c9",
+   "subject": "Fix pet updates to use path identifier",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+   "truth": [
+    "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+    "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+    "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/dto/PetRequest.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.425,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.289,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+     "score": 0.289,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "e8b747ab522721076cacb5cf688eb8a54ba8c5c9",
+   "subject": "Fix pet updates to use path identifier",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+   "truth": [
+    "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+    "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+    "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/dto/PetRequest.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "a3f9d06d36d7183b8e7a957d4d93d2dfc884f5ae",
+   "subject": "Add validation to reject future pet birth dates",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+   "truth": [
+    "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.68,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "1e7ecb8bcbd5c2215cddd5e54988929b7f26cd75",
+   "subject": "Pet birthdays cannot be set to a future date",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+   "truth": [
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.425,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.289,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+     "score": 0.289,
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

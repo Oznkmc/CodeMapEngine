@@ -1,0 +1,228 @@
+{
+ "repo": "github.com/dotnet/eshop",
+ "head": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+ "mode": "exact",
+ "commits_requested": 1000,
+ "seconds": 280.5,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 374,
+  "used": 69,
+  "too_small": 0,
+  "too_large": 0,
+  "no_graph": 305
+ },
+ "queries": 410,
+ "window": {
+  "from": 1698774466,
+  "to": 1795123237
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.2024,
+   "r@1": 0.0465,
+   "p@5": 0.0824,
+   "r@5": 0.0892,
+   "p@10": 0.0437,
+   "r@10": 0.0924,
+   "map": 0.0758,
+   "mrr": 0.242,
+   "recall": 0.097,
+   "precision": 0.1807,
+   "predicted": 2.4098
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.2,
+   "r@1": 0.0419,
+   "p@5": 0.0844,
+   "r@5": 0.0905,
+   "p@10": 0.0444,
+   "r@10": 0.0936,
+   "map": 0.0729,
+   "mrr": 0.2472,
+   "recall": 0.097,
+   "precision": 0.1806,
+   "predicted": 2.4683
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.0024,
+   "r@1": 0.0004,
+   "p@5": 0.001,
+   "r@5": 0.0008,
+   "p@10": 0.0005,
+   "r@10": 0.0008,
+   "map": 0.0008,
+   "mrr": 0.0024,
+   "recall": 0.0008,
+   "precision": 0.0024,
+   "predicted": 0.0098
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.3293,
+   "r@1": 0.0568,
+   "p@5": 0.2395,
+   "r@5": 0.1727,
+   "p@10": 0.1859,
+   "r@10": 0.2523,
+   "map": 0.2395,
+   "mrr": 0.4228,
+   "recall": 1.0,
+   "precision": 0.014,
+   "predicted": 531.5683
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 558,
+   "correct": 127,
+   "precision": 0.2276
+  },
+  "medium": {
+   "predicted": 278,
+   "correct": 61,
+   "precision": 0.2194
+  },
+  "low": {
+   "predicted": 152,
+   "correct": 6,
+   "precision": 0.0395
+  }
+ },
+ "relations": {
+  "dependent": 194,
+  "dependency": 239,
+  "sibling": 571,
+  "unrelated": 2048
+ },
+ "examples": [
+  {
+   "commit": "ab10e4c68fd26369578ebfb3fd1ccf3b867d0444",
+   "subject": "Update to Aspire 17.0 and refresh dependencies (#1078)",
+   "seed": "src/eShop.AppHost/Extensions.cs",
+   "truth": [
+    "src/eShop.AppHost/AppHost.cs",
+    "tests/Ordering.FunctionalTests/OrderingApiFixture.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.AppHost/AppHost.cs",
+     "score": 0.998,
+     "hit": true
+    },
+    {
+     "file": "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs",
+     "score": 0.927,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "913acea66708a59595351174cee9b29f37179d29",
+   "subject": "Confine catalog picture reads to Pics (#1061)",
+   "seed": "src/Catalog.API/Apis/CatalogApi.cs",
+   "truth": [
+    "src/Catalog.API/Program.cs",
+    "tests/Catalog.FunctionalTests/CatalogApiTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "tests/Catalog.FunctionalTests/CatalogApiTests.cs",
+     "score": 0.994,
+     "hit": true
+    },
+    {
+     "file": "src/Catalog.API/Program.cs",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "dc7ea499cd356924fb6689b3702964a5869dbae9",
+   "subject": "Update to Aspire 13.6.0 (#1039)",
+   "seed": "src/eShop.AppHost/Extensions.cs",
+   "truth": [
+    "src/eShop.AppHost/Program.cs",
+    "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+    "src/eShop.ServiceDefaults/OpenApiOptionsExtensions.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.AppHost/Program.cs",
+     "score": 0.998,
+     "hit": true
+    },
+    {
+     "file": "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs",
+     "score": 0.68,
+     "hit": true
+    }
+   ]
+  },
+  {
+   "commit": "dc7ea499cd356924fb6689b3702964a5869dbae9",
+   "subject": "Update to Aspire 13.6.0 (#1039)",
+   "seed": "src/eShop.ServiceDefaults/OpenApiOptionsExtensions.cs",
+   "truth": [
+    "src/eShop.AppHost/Extensions.cs",
+    "src/eShop.AppHost/Program.cs",
+    "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+    "tests/eShop.AppHost.UnitTests/AppHostConfigurationTests.cs"
+   ],
+   "predicted": [
+    {
+     "file": "src/eShop.ServiceDefaults/OpenApi.Extensions.cs",
+     "score": 0.999,
+     "hit": true
+    },
+    {
+     "file": "src/Catalog.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    },
+    {
+     "file": "src/Webhooks.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    },
+    {
+     "file": "src/Ordering.API/Program.cs",
+     "score": 0.975,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "24e347949e65721e000e22cd3ca7edd976ba66a0",
+   "subject": "Modernize storefront UX with a design-token foundation (#1014)",
+   "seed": "e2e/cart-helpers.ts",
+   "truth": [
+    "e2e/CartTest.spec.ts",
+    "e2e/CheckoutTest.spec.ts",
+    "src/Catalog.API/Apis/CatalogApi.cs",
+    "src/HybridApp/Services/CatalogService.cs",
+    "src/WebAppComponents/Services/CatalogService.cs",
+    "src/WebAppComponents/Services/ICatalogService.cs"
+   ],
+   "predicted": [
+    {
+     "file": "e2e/CartTest.spec.ts",
+     "score": 0.924,
+     "hit": true
+    },
+    {
+     "file": "e2e/CheckoutTest.spec.ts",
+     "score": 0.924,
+     "hit": true
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}

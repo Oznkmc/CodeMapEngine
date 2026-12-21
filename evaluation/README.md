@@ -8,7 +8,7 @@ hazırlanan veriler `data/` altındadır.
 |---|---|---|
 | RQ1 — Uç nokta ve istemci çağrısı tespitinin doğruluğu | `endpoint_accuracy.py` | Ölçüldü; düzeltme sonrası uç nokta F1 %99,6, istemci F1 %83 → %93 |
 | RQ2 — Çağrı grafı / isim çözümleme kesinliği | `edge_precision.py` | Ölçüldü; düzeltme sonrası `calls` %71 → %93 |
-| RQ3 — Etki tahmininin isabeti | `impact_accuracy.py` | Train Ticket ölçüldü; 2–3 repo daha |
+| RQ3 — Etki tahmininin isabeti | `impact_accuracy.py` | Dört repoda ölçüldü (hızlı ve kesin mod) |
 | RQ4 — Hata toleransı | (Faz 12) | — |
 | RQ5 — Başarım | (Faz 12) | — |
 
@@ -224,6 +224,68 @@ Hızlı modda değişim küçük (P@1 18,4 → 18,1, MAP 6,6 → 6,8).
   birleştirilmesi gerektiğini ölçümle gösteriyor: Faz 9'un gerekçesi.
 - Train Ticket'ın geçmişi kısa (279 commit). Daha uzun geçmişli 2–3 çok dilli
   repoyla tekrarlanmalı.
+
+### Dört repoda tekrar (analiz sürümü 5, 21 Ara 2026)
+
+Train Ticket'a ek olarak üç çok dilli repo: `fastapi/full-stack-fastapi-template`
+(Python + TypeScript), `spring-petclinic/spring-petclinic-microservices`
+(Java + JavaScript), `dotnet/eShop` (C# + JavaScript). Tüm sonuçlar
+`results/impact_<sahip>_<repo>[_exact].{md,json}` dosyalarında. Kesin mod:
+
+| Repo | Commit / sorgu | P@1 CodeMap | P@1 ağırlıksız | P@1 import | P@1 aynı klasör | MRR CodeMap | MRR aynı klasör |
+|---|---|---|---|---|---|---|---|
+| fastapi template | 59 / 226 | 19,5 | 19,0 | 19,5 | 31,9 | 24,7 | 43,9 |
+| petclinic | 112 / 583 | 18,7 | 17,3 | 7,7 | 48,7 | 22,9 | 61,8 |
+| eShop | 69 / 410 | 20,2 | 20,0 | 0,2 | 32,9 | 24,2 | 42,3 |
+| Train Ticket | 40 / 284 | 24,3 | 25,7 | 8,8 | 34,2 | 30,8 | 40,5 |
+
+Tahmin kümesinin kesinliği ve büyüklüğü (kesin mod):
+
+| Repo | Kesinlik CodeMap | Ort. tahmin CodeMap | Kesinlik aynı klasör | Ort. tahmin aynı klasör |
+|---|---|---|---|---|
+| fastapi template | 15,4 | 5,2 | 3,8 | 121 |
+| petclinic | 14,6 | 3,5 | 11,7 | 74 |
+| eShop | 18,1 | 2,4 | 1,4 | 532 |
+| Train Ticket | 15,3 | 8,4 | 1,3 | 833 |
+
+Risk sınıfı isabeti (CodeMap, kesin mod; yüksek / orta / düşük): fastapi
+17,8 / 14,6 / 4,8; petclinic 24,8 / 18,0 / 11,9; eShop 22,8 / 21,9 / 4,0;
+Train Ticket 17,9 / 13,9 / 4,3.
+
+Birlikte değişen çiftlerin grafla ilişkisi (kesin mod; etki yönü / kardeş /
+bağsız): fastapi 15,2 / 38,1 / 28,4; petclinic 10,7 / 24,4 / 53,5; eShop
+6,4 / 18,7 / 67,1; Train Ticket 11,1 / 17,8 / 59,0.
+
+**Okuma:**
+
+- **Diller arası graf, yalnızca import grafından açıkça iyi.** Fark, kodun
+  servisler arasında HTTP ile konuştuğu repolarda büyüyor: eShop'ta P@1
+  20,2'ye 0,2, petclinic'te 18,7'ye 7,7. Tek servisli fastapi template'te
+  import grafı aynı sonucu veriyor (19,5 / 19,5): bağımlılıkların çoğu
+  zaten import.
+- **Risk sınıfları dört repoda da sıralı:** yüksek riskli tahminlerin
+  birlikte değişme oranı düşük risklilerin 2–6 katı.
+- **Ağırlıklandırmanın katkısı yok:** CodeMap ile ağırlıksız erişilebilirlik
+  arasındaki fark P@1'de −1,4 ile +1,4 puan arasında, MRR'de en çok 0,8
+  puan. Train Ticket'taki önceki küçük üstünlük de kayboldu.
+- **"Aynı klasör" taban çizgisi P@1 ve MRR'de dört repoda da önde.** Bu
+  yöntem her sorguda tüm dosyaları sıralıyor (ortalama 74–833 tahmin,
+  kesinlik %1–12); CodeMap 2–8 dosya öneriyor ve kesinliği %14,6–18,1. Daha
+  önemlisi ölçüt, statik etkiyi değil birlikte değişimi ölçüyor:
+  birlikte değişen çiftlerin %28–67'si arasında hiçbir graf bağı yok,
+  yalnızca %6–15'i etki yönünde. Bu çiftler çoğunlukla aynı klasördeki eş
+  dosyalar (aynı düzeltmenin paralel uygulanması, birlikte eklenen dosyalar).
+  Statik bir etki analizi bunları ilke olarak bulamaz; birlikte değişim
+  geçmişinden öğrenen bir bileşen gerekir (Faz 9).
+- **Train Ticket'ta v5, v4'e göre hafif geride** (P@1 26,1 → 24,3, MRR
+  32,0 → 30,8; 284 sorguda yaklaşık 5 sorgu). v5'in değişiklikleri istemci
+  çağrısı tespitindeydi: yeni `calls_api` kenarları tahmin kümesini
+  biraz büyüttü (ortalama 8,0 → 8,4). Fark gürültü düzeyinde, ama yeni API
+  kenarlarının sıralamada daha düşük ağırlık alması denenebilir.
+- **Hızlı modla kesin mod arasındaki fark** repoya göre değişiyor
+  (petclinic'te hızlı mod daha iyi, eShop ve Train Ticket'ta kesin mod).
+  Tez tablosunda kesin mod esas alınmalı; hızlı mod yalnızca arayüzdeki
+  güven paneli için.
 
 ## RQ2 — Çağrı grafı kesinliği
 

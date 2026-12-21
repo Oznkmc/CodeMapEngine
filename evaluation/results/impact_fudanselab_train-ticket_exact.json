@@ -3,8 +3,8 @@
  "head": "313886e99befb94be6cd45f085c98e0019f59829",
  "mode": "exact",
  "commits_requested": 1000,
- "seconds": 512.9,
- "date": "2026-12-20",
+ "seconds": 511.5,
+ "date": "2026-12-21",
  "commits": {
   "total": 279,
   "used": 40,
@@ -20,17 +20,17 @@
  "methods": {
   "cig": {
    "label": "Ağırlıklı etki (CodeMap)",
-   "p@1": 0.2606,
-   "r@1": 0.0372,
-   "p@5": 0.1479,
-   "r@5": 0.1015,
-   "p@10": 0.0905,
-   "r@10": 0.1151,
-   "map": 0.0894,
-   "mrr": 0.32,
-   "recall": 0.1381,
-   "precision": 0.1734,
-   "predicted": 7.9577
+   "p@1": 0.243,
+   "r@1": 0.0351,
+   "p@5": 0.1437,
+   "r@5": 0.0994,
+   "p@10": 0.0894,
+   "r@10": 0.1142,
+   "map": 0.0871,
+   "mrr": 0.3081,
+   "recall": 0.1387,
+   "precision": 0.1528,
+   "predicted": 8.419
   },
   "reach": {
    "label": "Ağırlıksız erişilebilirlik",
@@ -38,13 +38,13 @@
    "r@1": 0.0355,
    "p@5": 0.1528,
    "r@5": 0.1071,
-   "p@10": 0.0891,
-   "r@10": 0.118,
-   "map": 0.0895,
-   "mrr": 0.3145,
-   "recall": 0.1381,
-   "precision": 0.1725,
-   "predicted": 8.1761
+   "p@10": 0.0894,
+   "r@10": 0.1183,
+   "map": 0.0896,
+   "mrr": 0.3151,
+   "recall": 0.1387,
+   "precision": 0.1516,
+   "predicted": 8.6444
   },
   "imports": {
    "label": "Yalnızca import grafı",
@@ -72,31 +72,31 @@
    "mrr": 0.4052,
    "recall": 1.0,
    "precision": 0.0128,
-   "predicted": 830.9577
+   "predicted": 832.9577
   }
  },
  "calibration": {
   "high": {
-   "predicted": 1028,
-   "correct": 198,
-   "precision": 0.1926
+   "predicted": 1109,
+   "correct": 199,
+   "precision": 0.1794
   },
   "medium": {
-   "predicted": 668,
-   "correct": 96,
-   "precision": 0.1437
+   "predicted": 699,
+   "correct": 97,
+   "precision": 0.1388
   },
   "low": {
-   "predicted": 564,
+   "predicted": 583,
    "correct": 25,
-   "precision": 0.0443
+   "precision": 0.0429
   }
  },
  "relations": {
-  "dependent": 319,
-  "dependency": 347,
+  "dependent": 321,
+  "dependency": 349,
   "sibling": 516,
-  "unrelated": 1712
+  "unrelated": 1708
  },
  "examples": [
   {

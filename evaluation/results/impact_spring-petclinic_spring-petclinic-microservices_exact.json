@@ -1,0 +1,243 @@
+{
+ "repo": "github.com/spring-petclinic/spring-petclinic-microservices",
+ "head": "68549f192d730d9967c6fcde58cdcbb1ffb07e8c",
+ "mode": "exact",
+ "commits_requested": 1000,
+ "seconds": 215.7,
+ "date": "2026-12-21",
+ "commits": {
+  "total": 708,
+  "used": 112,
+  "too_small": 19,
+  "too_large": 0,
+  "no_graph": 577
+ },
+ "queries": 583,
+ "window": {
+  "from": 1357722792,
+  "to": 1795559905
+ },
+ "methods": {
+  "cig": {
+   "label": "Ağırlıklı etki (CodeMap)",
+   "p@1": 0.187,
+   "r@1": 0.0408,
+   "p@5": 0.1005,
+   "r@5": 0.0972,
+   "p@10": 0.0619,
+   "r@10": 0.1165,
+   "map": 0.086,
+   "mrr": 0.2295,
+   "recall": 0.1302,
+   "precision": 0.1459,
+   "predicted": 3.5334
+  },
+  "reach": {
+   "label": "Ağırlıksız erişilebilirlik",
+   "p@1": 0.1732,
+   "r@1": 0.0355,
+   "p@5": 0.1022,
+   "r@5": 0.095,
+   "p@10": 0.0612,
+   "r@10": 0.1141,
+   "map": 0.0814,
+   "mrr": 0.2215,
+   "recall": 0.1302,
+   "precision": 0.1448,
+   "predicted": 3.7067
+  },
+  "imports": {
+   "label": "Yalnızca import grafı",
+   "p@1": 0.0772,
+   "r@1": 0.0141,
+   "p@5": 0.0343,
+   "r@5": 0.0296,
+   "p@10": 0.0201,
+   "r@10": 0.0354,
+   "map": 0.0257,
+   "mrr": 0.0941,
+   "recall": 0.0411,
+   "precision": 0.0742,
+   "predicted": 1.2933
+  },
+  "folder": {
+   "label": "Aynı klasör",
+   "p@1": 0.4871,
+   "r@1": 0.0906,
+   "p@5": 0.4151,
+   "r@5": 0.3624,
+   "p@10": 0.3182,
+   "r@10": 0.5229,
+   "map": 0.4601,
+   "mrr": 0.6177,
+   "recall": 1.0,
+   "precision": 0.1167,
+   "predicted": 73.7393
+  }
+ },
+ "calibration": {
+  "high": {
+   "predicted": 1080,
+   "correct": 268,
+   "precision": 0.2481
+  },
+  "medium": {
+   "predicted": 560,
+   "correct": 101,
+   "precision": 0.1804
+  },
+  "low": {
+   "predicted": 420,
+   "correct": 50,
+   "precision": 0.119
+  }
+ },
+ "relations": {
+  "dependent": 419,
+  "dependency": 444,
+  "sibling": 952,
+  "unrelated": 2089
+ },
+ "examples": [
+  {
+   "commit": "fe0ec6131e0d7e6ff48bb0bee77bb40abc9ad6a0",
+   "subject": "Show pet validation errors in frontend",
+   "seed": "spring-petclinic-api-gateway/src/main/resources/static/scripts/state/errors.js",
+   "truth": [
+    "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+     "score": 0.898,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/OwnerFormPage.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/components/ChatBox.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/VisitsPage.js",
+     "score": 0.898,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/RootApp.js",
+     "score": 0.255,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "e8b747ab522721076cacb5cf688eb8a54ba8c5c9",
+   "subject": "Fix pet updates to use path identifier",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+   "truth": [
+    "spring-petclinic-api-gateway/src/main/resources/static/scripts/pages/PetFormPage.js",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+    "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+    "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/dto/PetRequest.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.425,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.289,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "1e7ecb8bcbd5c2215cddd5e54988929b7f26cd75",
+   "subject": "Pet birthdays cannot be set to a future date",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+   "truth": [
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.425,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java",
+     "score": 0.289,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "39f6670e009a66e4b730d4e777e25a8ff7951a59",
+   "subject": "Introducing record class to only customer-service to start with  (#253)",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/Owner.java",
+   "truth": [
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerResource.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetDetails.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/test/java/org/springframework/samples/petclinic/customers/web/PetResourceTest.java",
+     "score": 0.945,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.901,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pet-form/pet-form.controller.js",
+     "score": 0.765,
+     "hit": false
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerResource.java",
+     "score": 0.425,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/OwnerRepository.java",
+     "score": 0.425,
+     "hit": false
+    }
+   ]
+  },
+  {
+   "commit": "39f6670e009a66e4b730d4e777e25a8ff7951a59",
+   "subject": "Introducing record class to only customer-service to start with  (#253)",
+   "seed": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetDetails.java",
+   "truth": [
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/Owner.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerResource.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java",
+    "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java"
+   ],
+   "predicted": [
+    {
+     "file": "spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java",
+     "score": 0.898,
+     "hit": true
+    },
+    {
+     "file": "spring-petclinic-api-gateway/src/main/resources/static/scripts/pet-form/pet-form.controller.js",
+     "score": 0.741,
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "max_commit_files": 20
+}
