@@ -4,6 +4,7 @@ Kullanım (proje kökünden, .venv etkinken):
 
     python -m evaluation.impact_accuracy https://github.com/FudanSELab/train-ticket
     python -m evaluation.impact_accuracy URL --commits 500 --exact
+    python -m evaluation.impact_accuracy URL --learned        # Faz 9: öğrenen sıralama
 
 Varsayılan mod reponun son analizinin grafını kullanır (hızlı; arayüzdeki güven
 paneliyle aynı). ``--exact`` her commit'i kendi ebeveyn commit'inin grafıyla
@@ -12,6 +13,11 @@ Bu ebeveyn snapshot'ları varsayılan olarak yalnızca bellekte tutulur; kalıc�
 depoya (Neo4j) yazılsın istenirse ``--persist`` verilir. Kalıcı depoda "son
 analiz" en son kaydedilen snapshot olduğu için, eski commit'ler yazıldıktan
 sonra baş commit'i ``--persist`` ile yeniden kaydetmek gerekir (betik yapar).
+
+``--learned`` commit'leri zamana göre ikiye böler: eski yarıyla öğrenen model
+(``backend/app/impact/learned.py``) eğitilir, tüm yöntemler yeni yarıda
+karşılaştırılır. Birlikte değişim özellikleri yalnızca sorgudan önceki
+commit'lerden hesaplanır.
 
 Sonuçlar ``evaluation/results/`` altına JSON ve Markdown olarak yazılır.
 Yöntem ve ölçütler: ``backend/app/impact/accuracy.py``.
@@ -29,6 +35,7 @@ from pathlib import Path
 
 from backend.app.git_fetcher import GitFetcher, HistoryRepo
 from backend.app.impact.accuracy import MAX_COMMIT_FILES, METHODS, Predictor, evaluate
+from backend.app.impact.learned import FEATURE_LABELS, LEARNED_METHODS, evaluate_learned
 from backend.app.laast.adapters import LANGUAGES
 from backend.app.progress import reporting
 
@@ -41,8 +48,12 @@ RELATION_LABELS = {
 }
 
 
+def _is_source(path: str) -> bool:
+    return posixpath.splitext(path)[1].lower() in LANGUAGES
+
+
 def _source_files(files: list[str]) -> int:
-    return sum(1 for f in files if posixpath.splitext(f)[1].lower() in LANGUAGES)
+    return sum(1 for f in files if _is_source(f))
 
 
 def _progress(stage: str, done=None, total=None) -> None:
@@ -50,7 +61,7 @@ def _progress(stage: str, done=None, total=None) -> None:
         print(f"\r  {stage}: {done}/{total}", end="", file=sys.stderr, flush=True)
 
 
-def run(repo_url: str, commits: int, exact: bool, persist: bool = False) -> dict:
+def run(repo_url: str, commits: int, exact: bool, persist: bool = False, learned: bool = False) -> dict:
     # main içe aktarılınca depo (Neo4j ya da bellek) .env'e göre seçilir
     from backend.app import main
     from backend.app.graph.store import NetworkXStore
@@ -89,7 +100,10 @@ def run(repo_url: str, commits: int, exact: bool, persist: bool = False) -> dict
                     return current
 
             try:
-                result = evaluate(log, predictor_for)
+                if learned:
+                    result = evaluate_learned(log, predictor_for, is_source=_is_source)
+                else:
+                    result = evaluate(log, predictor_for)
             finally:
                 if exact and not persist:
                     main._store = persistent
@@ -97,7 +111,8 @@ def run(repo_url: str, commits: int, exact: bool, persist: bool = False) -> dict
             main.get_store().save(repo, head, builder.graph, meta)
     print(file=sys.stderr)
     return {
-        "repo": repo, "head": head, "mode": "exact" if exact else "current_graph",
+        "repo": repo, "head": head,
+        "mode": ("exact" if exact else "current_graph") + ("+learned" if learned else ""),
         "commits_requested": commits, "seconds": round(time.perf_counter() - started, 1),
         "date": datetime.now(UTC).strftime("%Y-%m-%d"), **result,
     }
@@ -150,11 +165,46 @@ def to_markdown(result: dict) -> str:
     return "\n".join(lines)
 
 
+def learned_markdown(result: dict) -> str:
+    train, test = result["train"], result["test"]
+    lines = [
+        f"## {result['repo']} ({result['mode']})",
+        "",
+        f"Baş commit `{result['head'][:8]}`, {result['date']}. Zamansal bölme: eğitim "
+        f"{train['commits']} commit / {train['queries']} sorgu ({train.get('samples', 0)} örnek), "
+        f"sınama {test['commits']} commit / {test['queries']} sorgu. Tüm yöntemler sınama sorgularında.",
+        "",
+        "| Yöntem | P@1 | P@5 | P@10 | R@5 | R@10 | MAP | MRR | Kapsama | Kesinlik | Ort. tahmin |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for method in (*METHODS, *LEARNED_METHODS):
+        m = result["methods"].get(method)
+        if not m:
+            continue
+        lines.append(
+            f"| {m['label']} | {_pct(m['p@1'])} | {_pct(m['p@5'])} | {_pct(m['p@10'])} | "
+            f"{_pct(m['r@5'])} | {_pct(m['r@10'])} | {_pct(m['map'])} | {_pct(m['mrr'])} | "
+            f"{_pct(m['recall'])} | {_pct(m['precision'])} | {m['predicted']:.1f} |")
+    lines += ["", "Değerler yüzde.", ""]
+    if result.get("coefficients"):
+        static = result.get("static_coefficients") or {}
+        lines += ["**Model katsayıları** (standart sapma başına; pozitif: birlikte değişmeyi artırır):", "",
+                  "| Özellik | Statik + geçmiş | Yalnızca statik |", "|---|---|---|"]
+        for name, value in result["coefficients"].items():
+            other = static.get(name)
+            lines.append(f"| {FEATURE_LABELS[name]} | {value:+.2f} | "
+                         f"{'—' if other is None else f'{other:+.2f}'} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("repos", nargs="+", help="GitHub repo adresleri")
     parser.add_argument("--commits", type=int, default=1000, help="geriye en fazla bu kadar commit")
     parser.add_argument("--exact", action="store_true", help="her commit'i ebeveyninin grafıyla sına")
+    parser.add_argument("--learned", action="store_true",
+                        help="zamansal bölmeyle öğrenen sıralamayı da ölç (Faz 9)")
     parser.add_argument("--persist", action="store_true",
                         help="--exact ile analiz edilen ebeveynleri kalıcı depoya da yaz")
     args = parser.parse_args(argv)
@@ -163,11 +213,12 @@ def main(argv: list[str] | None = None) -> None:
     sections = []
     for url in args.repos:
         print(f"[*] {url}", file=sys.stderr)
-        result = run(url, args.commits, args.exact, args.persist)
-        name = result["repo"].split("/", 1)[-1].replace("/", "_") + ("_exact" if args.exact else "")
+        result = run(url, args.commits, args.exact, args.persist, args.learned)
+        name = (result["repo"].split("/", 1)[-1].replace("/", "_") + ("_exact" if args.exact else "")
+                + ("_learned" if args.learned else ""))
         (RESULTS / f"impact_{name}.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-        section = to_markdown(result)
+        section = learned_markdown(result) if args.learned else to_markdown(result)
         (RESULTS / f"impact_{name}.md").write_text(section + "\n", encoding="utf-8")
         sections.append(section)
     print("\n\n".join(sections))
