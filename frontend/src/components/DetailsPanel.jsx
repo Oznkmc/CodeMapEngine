@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isTopLevel } from '../graph/model.js';
 import { KINDS, relationInfo } from '../theme.js';
+import CodeView from './CodeView.jsx';
 import { CloseIcon, ZapIcon } from './icons.jsx';
 
 const LIST_LIMIT = 40;
@@ -256,6 +257,7 @@ export default function DetailsPanel({ model, selectedId, impact, onSelect, onCl
 
       <div className="cm-details-scroll">
         {impact && <ImpactSummary key={selectedId} model={model} impact={impact} node={node} onSelect={onSelect} />}
+        <CodeView repoUrl={model.repoUrl} sha={model.snapshot?.commit_sha} node={node} />
         <Metrics node={node} thresholds={model.metrics?.thresholds} />
 
         <Relations

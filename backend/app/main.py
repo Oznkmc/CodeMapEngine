@@ -20,6 +20,8 @@ from backend.app.metrics import compute_metrics, file_graph
 from backend.app.metrics.architecture import ArchitectureError, drift, parse_architecture, violations
 from backend.app.progress import AnalysisInterrupted, AnalysisLimitError, report
 from backend.app.report import accuracy_report_html, analysis_report_html, impact_report_html
+from backend.app.source import SourceError
+from backend.app.source import cache as source_cache
 
 # Kayıtlı snapshot'ın biçimi. Yeni öznitelikler eklendiğinde artırılır; eski
 # biçimdeki snapshot'lar önbellekten okunmaz, yeniden analiz edilir.
@@ -376,6 +378,33 @@ def diff_snapshots(repo_url: str, old: str, new: str = ""):
         raise HTTPException(status_code=404, detail=str(e)) from e
     return {"repo": repo, "old": old_sha, "new": new_sha,
             "summary": {k: len(v) for k, v in diff.items()}, **diff}
+
+
+@app.get("/api/source")
+def get_source(repo_url: str, path: str, commit_sha: str = ""):
+    """Analiz edilen commit'teki bir kaynak dosyanın metni (kod görüntüleyici).
+
+    Yalnızca snapshot'ın grafında dosya olarak bulunan yollar okunur.
+    """
+    repo = _repo_key(repo_url)
+    store = get_store()
+    try:
+        sha = store.resolve_sha(repo, commit_sha)
+        loaded = store.load(repo, sha)
+    except SnapshotNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    if loaded is None:
+        raise HTTPException(status_code=404, detail=str(SnapshotNotFoundError(repo, sha)))
+    attrs = loaded[0].nodes.get(path)
+    if attrs is None or attrs.get("node_type") != "file":
+        raise HTTPException(status_code=404, detail=f"'{path}' bu analizde bir kaynak dosya değil.")
+    try:
+        text = source_cache.get(repo, sha, path)
+    except SourceError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+    owner_repo = repo.removeprefix("github.com/")
+    return {"repo": repo, "commit_sha": sha, "path": path, "text": text,
+            "html_url": f"https://github.com/{owner_repo}/blob/{sha}/{path}"}
 
 
 def _load_snapshot(repo_url: str, commit: str):

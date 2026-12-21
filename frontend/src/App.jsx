@@ -193,6 +193,7 @@ function Workspace() {
     const controller = abortRef.current;
     try {
       const next = buildModel(await analyzeRepo(repo, targetNode.trim(), options, gitRef));
+      next.repoUrl = repo; // kod görüntüleyici: form sonradan değişse de analiz edilen repo
       const focusFiles = Array.from(next.focusIds).map((id) => next.nodes.get(id).file);
       // Diller arası API bağı olan dosyalar açık başlar: çağıran ve uç noktayı tanımlayan
       const apiFiles = next.edges

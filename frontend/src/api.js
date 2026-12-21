@@ -88,6 +88,10 @@ export const listSnapshots = (repoUrl) =>
 
 export const listQueries = () => request('/api/queries');
 
+/** Analiz edilen commit'teki bir kaynak dosyanın metni (kod görüntüleyici). */
+export const fetchSource = (repoUrl, commitSha, path) =>
+  request(`/api/source?${new URLSearchParams({ repo_url: repoUrl, commit_sha: commitSha || '', path })}`);
+
 export const runQuery = (repoUrl, name, params, commitSha = '') =>
   request('/api/query', { method: 'POST', body: { repo_url: repoUrl, name, params, commit_sha: commitSha } });
 
