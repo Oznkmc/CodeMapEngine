@@ -2,7 +2,8 @@
 .venv
 .claude
 .env
-frontend
+frontend/node_modules
+frontend/dist
 tests
 docs
 **/__pycache__

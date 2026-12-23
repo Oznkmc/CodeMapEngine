@@ -1,9 +1,11 @@
 import json
 import traceback
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.app.code_parser import CodeParser
@@ -618,3 +620,13 @@ def job_report(job_id: str, format: str = "html"):  # noqa: A002 - sorgu paramet
     renderers = {"impact": impact_report_html, "accuracy": accuracy_report_html}
     render = renderers.get(job.kind, analysis_report_html)
     return Response(render(job.result), media_type="text/html; charset=utf-8")
+
+
+# ==========================================
+# ÖN YÜZ (derlenmiş React uygulaması)
+# ==========================================
+# Docker imajında frontend/dist bulunur; varsa kök adresten sunulur. API
+# uçları yukarıda tanımlandığı için önce onlar eşleşir.
+_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=_FRONTEND_DIST, html=True), name="frontend")
