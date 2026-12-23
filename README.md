@@ -485,6 +485,36 @@ Diğer uç noktalar:
 
 Yalnızca herkese açık `https://github.com/...` adresleri kabul edilir.
 
+## Yapay zekâ ajanlarına bağlama (MCP)
+
+Claude Code, Cursor gibi ajanlar CodeMap'e "bu fonksiyonu değiştirirsem ne
+olur?" diye sorabilir. Web arayüzünü ya da backend'i başlatmak gerekmez; ajan
+`codemap_mcp.py` sürecini kendisi açar. Ajanın ayar dosyasına (Claude Code'da
+projenin kökündeki `.mcp.json`, Cursor'da `.cursor/mcp.json`) tam yollarla:
+
+```json
+{
+  "mcpServers": {
+    "codemap": {
+      "command": "C:/yol/CodeMapEngine/.venv/Scripts/python.exe",
+      "args": ["C:/yol/CodeMapEngine/codemap_mcp.py"]
+    }
+  }
+}
+```
+
+| Araç | Ne döndürür |
+|---|---|
+| `impact_of` | Bir yapı değişirse etkilenenler: risk skoru, bağımlılık zinciri, uç noktalar, çalıştırılacak testler |
+| `find_symbols` | Adının bir parçasıyla dosya, sınıf, fonksiyon, uç nokta, tablo arama |
+| `analyze_project` | Özet: sayılar, en çok bağımlı olunan dosyalar, uç noktalar, tablolar |
+| `change_impact` | GitHub'daki bir PR'ın ya da iki commit'in etkisi ve kırılan API istemcileri |
+
+`project` olarak yerel klasör ya da herkese açık GitHub reposu verilir. Yerel
+klasör commit edilmemiş değişikliklerle birlikte okunur ve dosyalar değişince
+yeniden ayrıştırılır; kod bilgisayardan dışarı çıkmaz. (CodeMap dışarıya kod
+göndermez; ajanın aldığı yanıtı kendi modeline iletmesi ajanın ayarıdır.)
+
 ## Geliştirme
 
 ```powershell
