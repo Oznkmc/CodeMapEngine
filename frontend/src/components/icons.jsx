@@ -58,3 +58,20 @@ export const LogoMark = ({ size = 28 }) => (
     <circle cx="23" cy="16" r="2.6" fill="#E5484D" />
   </svg>
 );
+export const HomeIcon = (p) => (
+  <Icon {...p}><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" /></Icon>
+);
+export const MapIcon = (p) => (
+  <Icon {...p}><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="9" cy="18" r="2.5" />
+    <path d="M8.3 7.2 15.6 8M7 8.4l1.4 7.2M11.3 16.8l5.2-6.8" /></Icon>
+);
+export const LinkIcon = (p) => (
+  <Icon {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Icon>
+);
+export const PulseIcon = (p) => <Icon {...p}><path d="M3 12h4l3-7 4 14 3-7h4" /></Icon>;
+export const PlusIcon = (p) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
+export const BookIcon = (p) => (
+  <Icon {...p}><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></Icon>
+);
+export const ArrowRight = (p) => <Icon {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>;

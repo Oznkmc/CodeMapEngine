@@ -8,10 +8,17 @@ import GraphCanvas from './components/GraphCanvas.jsx';
 import { GlossaryDialog, GuideCard } from './components/Help.jsx';
 import ImpactReport from './components/ImpactReport.jsx';
 import { FitIcon } from './components/icons.jsx';
-import { EmptyState, LoadingOverlay, NoSourcesState } from './components/Overlays.jsx';
-import SearchBox from './components/SearchBox.jsx';
-import Sidebar from './components/Sidebar.jsx';
+import Landing from './components/Landing.jsx';
+import { LoadingOverlay, NoSourcesState } from './components/Overlays.jsx';
+import Overview from './components/Overview.jsx';
+import HealthPage from './components/pages/HealthPage.jsx';
+import ImpactPage from './components/pages/ImpactPage.jsx';
+import LinksPage from './components/pages/LinksPage.jsx';
+import { NavRail, TopBar } from './components/Shell.jsx';
+import { PAGE_KEYS } from './format.js';
+import PagePanel from './components/Sidebar.jsx';
 import { toFlow } from './graph/flow.js';
+import { fileHealth } from './graph/health.js';
 import { computeImpact, impactFromReport } from './graph/impact.js';
 import { layoutView } from './graph/layout.js';
 import { buildModel } from './graph/model.js';
@@ -65,12 +72,16 @@ function Workspace() {
   // Öğretici: "Harita nasıl okunur?" kartı ilk analizde bir kez açılır
   const [guideOpen, setGuideOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  // Sayfa: overview | map | impact | links | quality
+  const [page, setPage] = useState('overview');
+  const [newOpen, setNewOpen] = useState(false); // "Yeni analiz" penceresi
 
   const requestFit = useCallback((ids = [], withImpact = false) => {
     setFitRequest((prev) => ({ key: (prev?.key ?? 0) + 1, ids, withImpact }));
   }, []);
 
   const groups = useMemo(() => buildGroups(model, grouping), [model, grouping]);
+  const health = useMemo(() => (model && !model.notice ? fileHealth(model) : null), [model]);
 
   // Seçim varsa seçimin etkisi; yoksa açık rapor haritada gösterilir
   const reportImpact = useMemo(
@@ -213,7 +224,8 @@ function Workspace() {
       setCompareError('');
       setSelectedId(next.focusIds.size === 1 ? Array.from(next.focusIds)[0] : null);
       setModel(next);
-      if (!localStorage.getItem('cm-guide-seen')) setGuideOpen(true);
+      setPage('overview');
+      setNewOpen(false);
       setRepoLabel(gitRef ? `${repoLabelOf(repo)} @ ${gitRef}` : repoLabelOf(repo));
       requestFit([]);
     } catch (err) {
@@ -231,6 +243,7 @@ function Workspace() {
       const result = await compareCommits({ repoUrl, ...params }, options);
       setReport(result);
       setShowReport(true);
+      setPage('impact');
       setSelectedId(null);
       requestFit([], false);
     } catch (err) {
@@ -240,14 +253,28 @@ function Workspace() {
     }
   };
 
-  // Esc seçimi kaldırır
+  // Klavye: Esc seçimi kaldırır, 1–5 sayfalar arasında geçer, / aramaya gider
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape' && !e.target.closest?.('input')) setSelectedId(null);
+      const typing = e.target.closest?.('input, textarea, select');
+      if (e.key === 'Escape' && !typing) {
+        setNewOpen(false);
+        setSelectedId(null);
+        return;
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || !model) return;
+      const index = Number(e.key) - 1;
+      if (index >= 0 && index < PAGE_KEYS.length) {
+        setPage(PAGE_KEYS[index]);
+        e.preventDefault();
+      } else if (e.key === '/') {
+        document.querySelector('.cm-topbar .cm-search-input')?.focus();
+        e.preventDefault();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [model]);
 
   const actions = {
     toggleKind: (k) => setHiddenKinds((prev) => toggled(prev, k)),
@@ -291,132 +318,182 @@ function Workspace() {
   };
 
   const layoutPending = !!view && layout?.view !== view;
-  const hasDetails = !!(model && selectedId && model.nodes.has(selectedId));
-  const reportOpen = !hasDetails && showReport && !!report;
+  const onOverview = !!model && !model.notice && page !== 'map'; // tam sayfa (haritasız) sayfalar
+  const hasDetails = !onOverview && !!(model && selectedId && model.nodes.has(selectedId));
+  const reportOpen = !onOverview && !hasDetails && showReport && !!report;
+  const hasLinks = !!(model && (model.api?.stats.endpoints || model.api?.stats.client_calls || model.database?.stats.tables));
+
+  const goPage = (key) => {
+    setPage(key);
+    if (key === 'map' && !localStorage.getItem('cm-guide-seen')) setGuideOpen(true);
+    if (key !== 'overview') requestFit(selectedId ? [selectedId] : [], !!selectedId);
+  };
+  // Sayfalardan bir yapı seçilince haritaya geçilir
+  const pickFromOverview = (id) => {
+    setPage('map');
+    selectAndReveal(id);
+  };
+  const showReportOnMap = () => {
+    setShowReport(true);
+    setSelectedId(null);
+    setPage('map');
+    requestFit([], true);
+  };
+  const pageKey = `${repoLabel}|${model?.snapshot?.commit_sha || ''}`;
+  const formProps = {
+    repoUrl, setRepoUrl, branch, setBranch, targetNode, setTargetNode,
+    onAnalyze: () => analyze(), loading: loading === 'analyze', error
+  };
+  const topBar = (
+    <TopBar model={model && !model.notice ? model : null} repoLabel={repoLabel}
+      onSearchPick={(id) => { setPage('map'); selectAndReveal(id); }}
+      onNew={() => setNewOpen(true)} onGlossary={() => setGlossaryOpen(true)}
+      onGuide={() => { setPage('map'); setGuideOpen((v) => !v); }} />
+  );
+  const loadingLayer = loading && (
+    <LoadingOverlay startedAt={startedAt} kind={loading} job={job} onCancel={cancelJob} />
+  );
+  const glossary = glossaryOpen && <GlossaryDialog onClose={() => setGlossaryOpen(false)} />;
+
+  // Henüz analiz yok: yalnızca açılış ekranı
+  if (!model) {
+    return (
+      <div className="cm-shell is-bare">
+        {topBar}
+        <div className="cm-content">
+          <Landing formProps={formProps} onExample={(url) => analyze(url, '')} busy={!!loading} />
+          {loadingLayer}
+        </div>
+        {glossary}
+      </div>
+    );
+  }
 
   return (
-    <div className={`cm-app${hasDetails || reportOpen ? ' has-details' : ''}${reportOpen ? ' has-report' : ''}`}>
-      <Sidebar
-        repoUrl={repoUrl}
-        setRepoUrl={setRepoUrl}
-        branch={branch}
-        setBranch={setBranch}
-        targetNode={targetNode}
-        setTargetNode={setTargetNode}
-        onAnalyze={() => analyze()}
-        loading={loading === 'analyze'}
-        error={error}
-        model={model}
-        repoLabel={repoLabel}
-        filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly }}
-        actions={actions}
-        impactProps={impactProps}
-        accuracy={accuracy}
-        setAccuracy={setAccuracy}
-        hasImpact={!!impact}
-        hiddenFiles={view?.hiddenFiles ?? 0}
-        onSelect={selectAndReveal}
-        selectedId={selectedId}
-      />
-
-      <main className="cm-main">
-        <div className="cm-toolbar">
-          <SearchBox model={model} onPick={selectAndReveal} />
-          <div className="cm-toolbar-info">
-            {layoutPending && <span className="cm-pending">Yerleşim hesaplanıyor…</span>}
-            {view && (
-              <span className="cm-muted">
-                {view.nodeCount.toLocaleString('tr-TR')} / {model.nodes.size.toLocaleString('tr-TR')} yapı ·{' '}
-                {view.edges.length.toLocaleString('tr-TR')} bağlantı
-              </span>
-            )}
-            {model && (
-              <button type="button" className="cm-text-btn" onClick={() => setGuideOpen((v) => !v)}>
-                Nasıl okunur?
-              </button>
-            )}
-            <button type="button" className="cm-text-btn" onClick={() => setGlossaryOpen(true)}>
-              Sözlük
-            </button>
-            <button
-              type="button"
-              className="cm-icon-btn"
-              onClick={() => requestFit([])}
-              disabled={!model}
-              title="Haritayı ekrana sığdır"
-              aria-label="Haritayı ekrana sığdır"
-            >
-              <FitIcon size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div className="cm-canvas">
-          <GraphCanvas
-            nodes={flow.nodes}
-            edges={flow.edges}
-            onNodeClick={(id) => {
-              if (isGroupId(id)) toggleGroup(id);
-              else setSelectedId((cur) => (cur === id ? null : id));
-            }}
-            onPaneClick={() => setSelectedId(null)}
-            fitRequest={fitRequest}
-            layoutKey={layout}
-            pending={layoutPending}
+    <div className="cm-shell">
+      {topBar}
+      <NavRail page={page} onPage={goPage}
+        available={{ links: hasLinks }}
+        badges={{ quality: health?.totals.bad.files || 0 }} />
+      <div className="cm-content">
+        <div className={`cm-workbench${hasDetails || reportOpen ? ' has-details' : ''}${reportOpen ? ' has-report' : ''}`}>
+          <PagePanel
+            model={model}
+            filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly }}
+            actions={actions}
+            hasImpact={!!impact}
+            hiddenFiles={view?.hiddenFiles ?? 0}
+            onSelect={selectAndReveal}
+            selectedId={selectedId}
           />
-          {!model && !loading && <EmptyState onExample={(url) => analyze(url, '')} disabled={!!loading} />}
-          {model?.notice && !loading && (
-            <NoSourcesState notice={model.notice} branch={model.snapshot?.ref || ''}
-              onPickBranch={(name) => analyze(repoUrl, name)} disabled={!!loading} />
-          )}
-          {loading && <LoadingOverlay startedAt={startedAt} kind={loading} job={job} onCancel={cancelJob} />}
-          {model && !impact && !guideOpen && flow.nodes.length > 0 && (
-            <div className="cm-canvas-hint">
-              Bir kutuya tıklayın: onu değiştirirseniz nelerin etkileneceği kırmızıyla görünür.
+
+          <main className="cm-main">
+            <div className="cm-toolbar">
+              <div className="cm-toolbar-info">
+                {view && (
+                  <span className="cm-muted">
+                    {view.nodeCount.toLocaleString('tr-TR')} / {model.nodes.size.toLocaleString('tr-TR')} yapı gösteriliyor ·{' '}
+                    {view.edges.length.toLocaleString('tr-TR')} bağlantı
+                  </span>
+                )}
+                {layoutPending && <span className="cm-pending">Yerleşim hesaplanıyor…</span>}
+              </div>
+              <button type="button" className="cm-icon-btn" onClick={() => requestFit([])}
+                title="Haritayı ekrana sığdır" aria-label="Haritayı ekrana sığdır">
+                <FitIcon size={16} />
+              </button>
             </div>
-          )}
-          {model && impact && !guideOpen && (
-            <div className="cm-canvas-legend" aria-label="Renklerin anlamı">
-              <span><i className="cm-swatch is-selected" /> seçilen / değişen</span>
-              <span><i className="cm-swatch is-affected" /> etkilenen</span>
-              <span><i className="cm-swatch is-dim" /> ilgisiz</span>
+
+            <div className="cm-canvas">
+              <GraphCanvas
+                nodes={flow.nodes}
+                edges={flow.edges}
+                onNodeClick={(id) => {
+                  if (isGroupId(id)) toggleGroup(id);
+                  else setSelectedId((cur) => (cur === id ? null : id));
+                }}
+                onPaneClick={() => setSelectedId(null)}
+                fitRequest={fitRequest}
+                layoutKey={layout}
+                pending={layoutPending}
+              />
+              {!impact && !guideOpen && flow.nodes.length > 0 && (
+                <div className="cm-canvas-hint">
+                  Bir kutuya tıklayın: onu değiştirirseniz nelerin etkileneceği kırmızıyla görünür.
+                </div>
+              )}
+              {impact && !guideOpen && (
+                <div className="cm-canvas-legend" aria-label="Renklerin anlamı">
+                  <span><i className="cm-swatch is-selected" /> seçilen / değişen</span>
+                  <span><i className="cm-swatch is-affected" /> etkilenen</span>
+                  <span><i className="cm-swatch is-dim" /> ilgisiz</span>
+                </div>
+              )}
+              {guideOpen && !loading && !onOverview && (
+                <GuideCard
+                  kinds={model.stats.kindCounts}
+                  onClose={() => {
+                    localStorage.setItem('cm-guide-seen', '1');
+                    setGuideOpen(false);
+                  }}
+                  onGlossary={() => setGlossaryOpen(true)}
+                />
+              )}
             </div>
+          </main>
+
+          {hasDetails && (
+            <DetailsPanel
+              key={selectedId}
+              model={model}
+              selectedId={selectedId}
+              impact={impact}
+              onSelect={selectAndReveal}
+              onClose={() => setSelectedId(null)}
+              onBack={report && showReport ? () => setSelectedId(null) : null}
+            />
           )}
-          {model && guideOpen && !loading && (
-            <GuideCard
-              kinds={model.stats.kindCounts}
-              onClose={() => {
-                localStorage.setItem('cm-guide-seen', '1');
-                setGuideOpen(false);
-              }}
-              onGlossary={() => setGlossaryOpen(true)}
+          {reportOpen && (
+            <ImpactReport
+              key={report.jobId}
+              report={report}
+              model={model}
+              accuracy={accuracy?.repo === report.repo ? accuracy : null}
+              onSelect={selectAndReveal}
+              onClose={() => setShowReport(false)}
             />
           )}
         </div>
-      </main>
 
-      {hasDetails && (
-        <DetailsPanel
-          key={selectedId}
-          model={model}
-          selectedId={selectedId}
-          impact={impact}
-          onSelect={selectAndReveal}
-          onClose={() => setSelectedId(null)}
-          onBack={report && showReport ? () => setSelectedId(null) : null}
-        />
-      )}
-      {glossaryOpen && <GlossaryDialog onClose={() => setGlossaryOpen(false)} />}
-      {reportOpen && (
-        <ImpactReport
-          key={report.jobId}
-          report={report}
-          model={model}
-          accuracy={accuracy?.repo === report.repo ? accuracy : null}
-          onSelect={selectAndReveal}
-          onClose={() => setShowReport(false)}
-        />
-      )}
+        {onOverview && (
+          <div className="cm-page-layer" key={page}>
+            {page === 'overview' && (
+              <Overview model={model} health={health} repoLabel={repoLabel} onSelect={pickFromOverview} onPage={goPage} />
+            )}
+            {page === 'quality' && (
+              <HealthPage key={pageKey} model={model} health={health} repoUrl={repoUrl} onSelect={pickFromOverview} />
+            )}
+            {page === 'links' && <LinksPage key={pageKey} model={model} onSelect={pickFromOverview} />}
+            {page === 'impact' && (
+              <ImpactPage key={pageKey} model={model} onSelect={pickFromOverview} onShowOnMap={pickFromOverview}
+                impactProps={impactProps} accuracy={accuracy} setAccuracy={setAccuracy}
+                report={report} onShowReportOnMap={showReportOnMap} />
+            )}
+          </div>
+        )}
+        {model.notice && !loading && (
+          <NoSourcesState notice={model.notice} branch={model.snapshot?.ref || ''}
+            onPickBranch={(name) => analyze(repoUrl, name)} disabled={!!loading} />
+        )}
+        {newOpen && !loading && (
+          <div className="cm-modal-layer" onMouseDown={(e) => { if (e.target === e.currentTarget) setNewOpen(false); }}>
+            <Landing formProps={formProps} onExample={(url) => analyze(url, '')} busy={!!loading}
+              onClose={() => setNewOpen(false)} />
+          </div>
+        )}
+        {loadingLayer}
+      </div>
+      {glossary}
     </div>
   );
 }

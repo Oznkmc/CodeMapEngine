@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { EXAMPLE_REPOS } from '../theme.js';
 
 // İşin aşamaları (sunucudaki jobs.STAGES) -> ekrandaki adımlar
 const ANALYZE_STEPS = [
@@ -25,35 +24,6 @@ function currentStep(kind, job) {
   }
   const index = ANALYZE_STEPS.findIndex((s) => s.stages.includes(job.stage));
   return index < 0 ? 0 : index;
-}
-
-export function EmptyState({ onExample, disabled }) {
-  return (
-    <div className="cm-overlay cm-empty-state">
-      <div className="cm-empty-card">
-        <h1>Bir değişikliğin neleri etkileyeceğini görün</h1>
-        <p>
-          Herkese açık bir GitHub reposu girin. CodeMap kodu Python, JavaScript/TypeScript, C# ve Java
-          için ayrıştırır, yapıların birbirine bağımlılıklarını haritalar. Bir yapı seçtiğinizde onu
-          değiştirmenin hangi dosya, sınıf ve fonksiyonları etkileyeceği öne çıkar.
-        </p>
-        <div className="cm-examples">
-          <span className="cm-muted">Örnekle deneyin:</span>
-          {EXAMPLE_REPOS.map((r) => (
-            <button key={r.url} type="button" className="cm-example" onClick={() => onExample(r.url)} disabled={disabled}>
-              {r.label}
-              <span>{r.lang}</span>
-            </button>
-          ))}
-        </div>
-        <ol className="cm-how">
-          <li><strong>Analiz et</strong> Dosyalar ve aralarındaki bağımlılıklar çizilir.</li>
-          <li><strong>Dosyayı aç</strong> İçindeki sınıf ve fonksiyonlar görünür.</li>
-          <li><strong>Seç</strong> Etkilenen yapılar kırmızıyla işaretlenir.</li>
-        </ol>
-      </div>
-    </div>
-  );
 }
 
 // Grafta hiç düğüm yok: desteklenen dilde dosya bulunamadı. Kod başka dallardaysa önerilir.

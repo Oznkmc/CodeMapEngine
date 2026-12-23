@@ -145,9 +145,11 @@ export default function ImpactReport({ report, model, accuracy, onSelect, onClos
             {source} · <span className="cm-mono">{short(report.base)}</span> → <span className="cm-mono">{short(report.head)}</span>
           </div>
         </div>
-        <button type="button" className="cm-icon-btn" onClick={onClose} aria-label="Kapat" title="Raporu kapat">
-          <CloseIcon size={16} />
-        </button>
+        {onClose && (
+          <button type="button" className="cm-icon-btn" onClick={onClose} aria-label="Kapat" title="Raporu kapat">
+            <CloseIcon size={16} />
+          </button>
+        )}
       </header>
 
       <div className="cm-details-scroll">
