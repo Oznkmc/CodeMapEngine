@@ -30,7 +30,8 @@ function backwardDeps(model, layers) {
   if (!layers) return [];
   const pairs = new Map();
   model.edges.forEach((e) => {
-    if (e.relation === 'contains') return;
+    // İçerme ve servisler arası HTTP çağrısı katman ihlali sayılmaz (haritayla aynı kural)
+    if (e.relation === 'contains' || e.relation === 'calls_api' || e.relation === 'handled_by') return;
     const a = model.nodes.get(e.source)?.file;
     const b = model.nodes.get(e.target)?.file;
     if (!a || !b || a === b || !layers.isBackward(a, b)) return;

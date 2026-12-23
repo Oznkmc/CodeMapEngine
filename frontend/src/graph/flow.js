@@ -4,6 +4,7 @@ import { LANE } from './layout.js';
 
 export const LANE_PREFIX = 'lane:';
 const BACKWARD_COLOR = '#D92D20';
+const NETWORK_RELATIONS = new Set(['calls_api', 'handled_by']);
 
 /** Şerit bantları: her şeridin kutularını kapsayan, tüm yükseklikte arka plan. */
 function laneBands(view, positions) {
@@ -37,6 +38,8 @@ function laneBands(view, positions) {
 }
 
 const RANK = { high: 3, medium: 2, low: 1 };
+// Bundan yakın iki kutu "bitişik" sayılır (arada başka kutu sığmaz)
+const NEAR_GAP = 40;
 
 /**
  * Görünüm + yerleşim + etki bilgisini React Flow düğüm/kenarlarına çevirir.
@@ -151,17 +154,53 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle, o
     (item.children || []).forEach((child) => addFile(child, item.id));
   });
 
+  // Mutlak konum (çocuk konumları ebeveyne göreli)
+  const absCache = new Map();
+  const absOf = (id) => {
+    if (absCache.has(id)) return absCache.get(id);
+    const p = positions.get(id);
+    if (!p) return null;
+    const parent = p.parent ? absOf(p.parent) : null;
+    const box = { x: p.x + (parent?.x || 0), y: p.y + (parent?.y || 0), width: p.width, height: p.height };
+    absCache.set(id, box);
+    return box;
+  };
+  // Kenarın uçları: hedef sağdaysa sağdan sola, soldaysa soldan sağa (ters yön).
+  // Aynı sütunda: hemen altındaki/üstündeki kutuya dik çizgi; arada başka kutu
+  // varsa çizgi kutuların üstünden geçmesin diye sütunun sağından dolaşır.
+  const handlesOf = (source, target) => {
+    const a = absOf(source);
+    const b = absOf(target);
+    if (!a || !b) return {};
+    if (b.x >= a.x + a.width) return { sourceHandle: 's-right', targetHandle: 't-left' };
+    if (b.x + b.width <= a.x) return { sourceHandle: 's-left', targetHandle: 't-right' };
+    const below = b.y > a.y;
+    const gap = below ? b.y - (a.y + a.height) : a.y - (b.y + b.height);
+    if (gap > NEAR_GAP) {
+      // Uzak olan daha dışarıdan dolaşır: iç içe yaylar üst üste binmez
+      const offset = 12 + Math.min(24, Math.round(gap / 25));
+      return { sourceHandle: 's-right', targetHandle: 't-right', type: 'smoothstep', pathOptions: { offset, borderRadius: 10 } };
+    }
+    return below
+      ? { sourceHandle: 's-bottom', targetHandle: 't-top' }
+      : { sourceHandle: 's-top', targetHandle: 't-bottom' };
+  };
+
   const fileOf = (id) => model.nodes.get(id)?.file;
+  // Çok kenarlı haritada çizgiler kutuları örtmesin
+  const baseOpacity = view.edges.length > 1500 ? 0.22 : view.edges.length > 500 ? 0.38 : 0.6;
   const edges = view.edges.map((e) => {
     const hot = !!impact && e.members.some((m) => impact.hotEdges.has(m));
     const single = e.relations.size === 1 ? e.relations.values().next().value : null;
     // Ters yön: sağdaki katmandan soldakine (ör. Model -> Servis) ya da kural ihlali
-    const backward = !!view.layers && view.layers.isBackward(fileOf(e.source), fileOf(e.target));
+    // Başka bir servisin API'sini HTTP ile çağırmak katman ihlali değildir (mikroservisler böyle konuşur)
+    const crossService = Array.from(e.relations).every((r) => NETWORK_RELATIONS.has(r));
+    const backward = !!view.layers && !crossService && view.layers.isBackward(fileOf(e.source), fileOf(e.target));
     let color = single ? relationInfo(single).color : '#94A3B8';
-    let opacity = 0.6;
+    let opacity = baseOpacity;
     if (backward) {
       color = BACKWARD_COLOR;
-      opacity = 0.9;
+      opacity = baseOpacity < 0.6 ? 0.6 : 0.9;
     }
     if (impact) {
       color = hot ? IMPACT_COLOR : '#CBD2DC';
@@ -172,6 +211,7 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle, o
       id: e.id,
       source: e.source,
       target: e.target,
+      ...handlesOf(e.source, e.target),
       zIndex: hot ? 20 : backward ? 10 : 5,
       animated: hot,
       data: { relations: Array.from(e.relations), count: e.members.length, backward },

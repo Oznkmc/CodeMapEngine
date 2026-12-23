@@ -7,11 +7,23 @@ import { ChevronDown, ChevronRight, DatabaseIcon, FileIcon, FolderIcon, ModulesI
  *   normal · selected (seçilen) · seed (seçilenin içindekiler) · affected (etkilenen) · dim (ilgisiz)
  */
 
+/*
+ * Her kenarda bir giriş ve bir çıkış noktası; kenarın hangi noktaları
+ * kullanacağını graph/flow.js kutuların konumuna göre seçer (sağdaki kutuya
+ * sağdan sola, alttakine aşağıdan yukarı...). İlk sıradakiler varsayılandır.
+ */
+const SIDES = [['right', Position.Right], ['left', Position.Left], ['bottom', Position.Bottom], ['top', Position.Top]];
+const TARGET_SIDES = [SIDES[1], SIDES[0], SIDES[3], SIDES[2]];
+
 function Handles() {
   return (
     <>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      {TARGET_SIDES.map(([side, position]) => (
+        <Handle key={`t-${side}`} id={`t-${side}`} type="target" position={position} isConnectable={false} />
+      ))}
+      {SIDES.map(([side, position]) => (
+        <Handle key={`s-${side}`} id={`s-${side}`} type="source" position={position} isConnectable={false} />
+      ))}
     </>
   );
 }

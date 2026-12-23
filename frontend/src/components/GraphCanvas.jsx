@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, { Background, Controls, MiniMap, useReactFlow, useStore } from 'reactflow';
 import { IMPACT_COLOR, KINDS } from '../theme.js';
 import { ClusterGroupNode, ClusterNode, FileNode, GroupNode, LaneNode, SymbolNode } from './nodes.jsx';
@@ -81,6 +81,25 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
   const { setViewport } = useReactFlow();
   const handled = useRef(null);
   const wrapper = useRef(null);
+  const [hovered, setHovered] = useState(null);
+
+  // Üzerine gelinen kutunun (ya da içindekilerin) çizgileri öne çıkar, diğerleri soluklaşır
+  const shownEdges = useMemo(() => {
+    if (!hovered) return edges;
+    const parent = new Map(nodes.map((n) => [n.id, n.parentNode]));
+    const touches = (id) => {
+      for (let cur = id; cur; cur = parent.get(cur)) if (cur === hovered) return true;
+      return false;
+    };
+    return edges.map((e) => {
+      const on = touches(e.source) || touches(e.target);
+      return {
+        ...e,
+        zIndex: on ? 30 : e.zIndex,
+        style: { ...e.style, opacity: on ? 1 : 0.06, strokeWidth: on ? (e.style.strokeWidth || 1) + 0.8 : e.style.strokeWidth }
+      };
+    });
+  }, [edges, nodes, hovered]);
 
   useEffect(() => {
     // Yeni yerleşim gelmeden sığdırılmaz: açılan grup eski kutuyla aynı kimliği taşır
@@ -123,8 +142,10 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
     <div ref={wrapper} className="cm-flow">
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={shownEdges}
         nodeTypes={NODE_TYPES}
+        onNodeMouseEnter={(_, node) => { if (node.type !== 'lane') setHovered(node.id); }}
+        onNodeMouseLeave={() => setHovered(null)}
         onNodeClick={(_, node) => { if (node.type !== 'lane') onNodeClick(node.id); }}
         onPaneClick={onPaneClick}
         nodesConnectable={false}

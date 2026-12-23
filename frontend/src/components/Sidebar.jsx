@@ -108,7 +108,7 @@ export function Arrangement({ layers, arrangement, onChange, backwardCount }) {
           <p className="cm-hint cm-hint-small">
             {layers.source === 'architecture'
               ? 'Katmanlar reponun architecture.yml dosyasından okundu; kırmızı kesikli çizgiler kural ihlalidir.'
-              : 'Katmanlar dosya adı, klasör, uç nokta ve tablo erişiminden otomatik çıkarıldı. Reponun kökündeki architecture.yml varsa o kullanılır.'}
+              : 'Katmanlar dosya adı, klasör, uç nokta, tablo erişimi ve bağımlılık yönünden otomatik çıkarıldı. Reponun kökündeki architecture.yml varsa o kullanılır.'}
           </p>
         </>
       )}
@@ -116,8 +116,10 @@ export function Arrangement({ layers, arrangement, onChange, backwardCount }) {
   );
 }
 
-export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
-  const { hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, arrangement } = filters;
+export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact, fileTotals }) {
+  const { hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, arrangement, keyOnly, showTests } = filters;
+  const sourceTotal = fileTotals.all - (showTests ? 0 : fileTotals.tests);
+  const canLimit = sourceTotal > fileTotals.key;
   const lanes = arrangement === 'lanes';
   const hasModules = (model.metrics?.modules || []).length > 0;
   const relations = RELATION_ORDER.filter((r) => model.stats.relationCounts[r])
@@ -125,7 +127,7 @@ export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact })
   return (
     <Section
       title="Haritada ne görünsün?"
-      intro="Kalabalık bir haritayı sadeleştirmek için gruplayın ya da ilgilenmediğiniz türleri kapatın."
+      intro="Harita sade başlar: en çok bağı olan dosyalar gösterilir. Arama ya da sol listeden seçtiğiniz her dosya haritaya eklenir."
       aside={
         <div className="cm-icon-group">
           <button type="button" className="cm-icon-btn" onClick={actions.expandAll} title="Tüm dosyaları aç" aria-label="Tüm dosyaları aç">
@@ -137,6 +139,25 @@ export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact })
         </div>
       }
     >
+      <div className="cm-subhead">Hangi dosyalar?</div>
+      <div className="cm-segment">
+        <button type="button" className={keyOnly && canLimit ? 'is-active' : ''} disabled={!canLimit}
+          onClick={() => actions.setKeyOnly(true)} title="En çok kullanılan ve en çok bağı olan dosyalar">
+          Önemli {fmt(fileTotals.key)}
+        </button>
+        <button type="button" className={!keyOnly || !canLimit ? 'is-active' : ''}
+          onClick={() => actions.setKeyOnly(false)} title="Bütün dosyalar (büyük repolarda kalabalık olabilir)">
+          Tümü {fmt(sourceTotal)}
+        </button>
+      </div>
+      {fileTotals.tests > 0 && (
+        <label className="cm-check" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={showTests} onChange={actions.toggleTests} />
+          Test dosyalarını da göster
+          <span className="cm-muted">{fmt(fileTotals.tests)}</span>
+        </label>
+      )}
+
       <div className="cm-subhead">Dosyaları grupla<InfoTip term="grouping" /></div>
       <div className="cm-segment">
         {GROUPINGS.map(([key, label]) => (
@@ -237,7 +258,9 @@ export function Hotspots({ model, onSelect, selectedId }) {
 }
 
 /** Kod haritası sayfasının sol paneli: nereden başlanacağı ve görünüm seçenekleri. */
-export default function PagePanel({ model, filters, actions, hiddenFiles, onSelect, selectedId, hasImpact, layers, backwardCount }) {
+export default function PagePanel({
+  model, filters, actions, hiddenFiles, onSelect, selectedId, hasImpact, layers, backwardCount, fileTotals
+}) {
   return (
     <aside className="cm-panel" aria-label="Kod haritası">
       <header className="cm-panel-head">
@@ -247,8 +270,9 @@ export default function PagePanel({ model, filters, actions, hiddenFiles, onSele
       <div className="cm-panel-scroll">
         <Arrangement layers={layers} arrangement={filters.arrangement} onChange={actions.setArrangement}
           backwardCount={backwardCount} />
+        <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} hasImpact={hasImpact}
+          fileTotals={fileTotals} />
         <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
-        <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} hasImpact={hasImpact} />
       </div>
     </aside>
   );

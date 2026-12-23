@@ -18,6 +18,7 @@ import { NavRail, TopBar } from './components/Shell.jsx';
 import { PAGE_KEYS } from './format.js';
 import PagePanel from './components/Sidebar.jsx';
 import { toFlow } from './graph/flow.js';
+import { isTestFile, KEY_FILE_LIMIT, rankFiles, visibleFilesOf } from './graph/focus.js';
 import { fileHealth } from './graph/health.js';
 import { assignLayers } from './graph/layers.js';
 import ReportPage from './components/pages/ReportPage.jsx';
@@ -25,16 +26,12 @@ import { computeImpact, impactFromReport } from './graph/impact.js';
 import { layoutView } from './graph/layout.js';
 import { buildModel } from './graph/model.js';
 import { buildGroups, buildView, isGroupId } from './graph/view.js';
+import { readShare, writeShare } from './shareLink.js';
 
 // Bu sayıdan az düğümü olan repolarda tüm dosyalar açık başlar
 const AUTO_EXPAND_LIMIT = 80;
-// Büyük repolarda en fazla bu kadar API bağı açık başlar
-const API_EXPAND_LIMIT = 8;
 // "Tümünü aç" bundan büyük repolarda tarayıcıyı kilitleyebilir
 const EXPAND_ALL_LIMIT = 1500;
-// Bundan çok dosyası olan repolar klasörlere gruplanmış başlar (bilişsel yük);
-// daha küçükler katman şeritleriyle
-const AUTO_GROUP_FILES = 150;
 
 const toggled = (set, value) => {
   const next = new Set(set);
@@ -71,6 +68,9 @@ function Workspace() {
   const [arrangement, setArrangement] = useState('lanes'); // lanes (katman şeritleri) | free
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [impactOnly, setImpactOnly] = useState(false);
+  // Sade görünüm: yalnızca en önemli dosyalar, testler gizli (graph/focus.js)
+  const [keyOnly, setKeyOnly] = useState(true);
+  const [showTests, setShowTests] = useState(false);
   const [layout, setLayout] = useState(null); // { model, view, positions }
   const [fitRequest, setFitRequest] = useState(null);
   // Öğretici: "Harita nasıl okunur?" kartı ilk analizde bir kez açılır
@@ -87,6 +87,8 @@ function Workspace() {
   const layers = useMemo(() => (model && !model.notice ? assignLayers(model) : null), [model]);
   const useLanes = arrangement === 'lanes' && !!layers;
   const groups = useMemo(() => buildGroups(model, useLanes ? 'none' : grouping), [model, grouping, useLanes]);
+  const testCount = useMemo(
+    () => (model ? Array.from(model.files.keys()).filter(isTestFile).length : 0), [model]);
   const health = useMemo(() => (model && !model.notice ? fileHealth(model) : null), [model]);
 
   // Seçim varsa seçimin etkisi; yoksa açık rapor haritada gösterilir
@@ -104,15 +106,26 @@ function Workspace() {
     return new Set(ids.map((id) => model.nodes.get(id).file));
   }, [impactOnly, impact, model]);
 
+  // Sade görünümde gösterilecek dosyalar: en önemliler + açılan ve sabitlenenler (aramadan
+  // seçilen gizli bir dosya sabitlenir). Tıklamak haritayı değiştirmez: kutular yerinde kalır;
+  // etki yolunun tamamı için "yalnızca etkilenenler" seçeneği bu filtreyi aşar.
+  const ranking = useMemo(() => (model ? rankFiles(model) : []), [model]);
+  const visibleFiles = useMemo(() => {
+    if (!model) return null;
+    const extra = new Set([...pinned, ...expanded]);
+    return visibleFilesOf(model, ranking, { keyOnly, showTests, extra });
+  }, [model, ranking, keyOnly, showTests, pinned, expanded]);
+
   const view = useMemo(
     () =>
       model
         ? buildView(model, {
           expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds: pinned,
-          grouping: groups, openGroups, onlyFiles, layers: useLanes ? layers : null
+          grouping: groups, openGroups, onlyFiles, visibleFiles, layers: useLanes ? layers : null
         })
         : null,
-    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned, groups, openGroups, onlyFiles, useLanes, layers]
+    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned, groups, openGroups, onlyFiles, visibleFiles,
+      useLanes, layers]
   );
 
   // Yerleşim asenkron (ELK); yenisi gelene kadar eskisi ekranda kalır
@@ -196,7 +209,8 @@ function Workspace() {
   };
   const cancelJob = () => abortRef.current?.abort();
 
-  const analyze = async (url = repoUrl, ref = branch) => {
+  // shared: paylaşılan bağlantıdan açılıyorsa geri yüklenecek görünüm (shareLink.js)
+  const analyze = async (url = repoUrl, ref = branch, shared = null) => {
     const repo = url.trim();
     const gitRef = ref.trim();
     if (!repo) {
@@ -209,23 +223,21 @@ function Workspace() {
     const options = startJob('analyze');
     const controller = abortRef.current;
     try {
-      const next = buildModel(await analyzeRepo(repo, targetNode.trim(), options, gitRef));
+      const focus = shared ? shared.focus : targetNode.trim();
+      const next = buildModel(await analyzeRepo(repo, focus, options, gitRef));
       next.repoUrl = repo; // kod görüntüleyici: form sonradan değişse de analiz edilen repo
+      next.ref = gitRef;
+      next.targetNode = focus;
       const focusFiles = Array.from(next.focusIds).map((id) => next.nodes.get(id).file);
-      // Diller arası API bağı olan dosyalar açık başlar: çağıran ve uç noktayı tanımlayan
-      const apiFiles = next.edges
-        .filter((e) => e.relation === 'calls_api')
-        .flatMap((e) => [next.nodes.get(e.source).file, next.nodes.get(e.target).file]);
-      const initial = new Set([...focusFiles, ...apiFiles.slice(0, API_EXPAND_LIMIT * 2)]);
-      setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : initial));
+      // Küçük repolarda dosyalar açık başlar; büyüklerde yalnızca odak (harita kalabalıklaşmasın)
+      setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : focusFiles));
       setPinned(new Set());
-      const large = next.files.size > AUTO_GROUP_FILES;
-      const startGrouping = large ? 'folder' : 'none';
-      setArrangement(large ? 'free' : 'lanes');
-      const startGroups = buildGroups(next, startGrouping);
-      setGrouping(startGrouping);
-      // Gruplar kapalı başlar (servisler / klasörler arası genel görünüm); yalnızca odak açılır
-      setOpenGroups(new Set(focusFiles.map((f) => startGroups.groupOf.get(f)).filter(Boolean)));
+      // Sade başlangıç: katman şeritleri, en önemli dosyalar, testler gizli
+      setArrangement('lanes');
+      setGrouping('none');
+      setOpenGroups(new Set());
+      setKeyOnly(true);
+      setShowTests(false);
       setImpactOnly(false);
       setReport(null);
       setShowReport(false);
@@ -234,13 +246,34 @@ function Workspace() {
       setModel(next);
       setPage('overview');
       setNewOpen(false);
-      setRepoLabel(gitRef ? `${repoLabelOf(repo)} @ ${gitRef}` : repoLabelOf(repo));
+      // Bağlantıdaki tam commit kimliği başlıkta kısaltılır
+      const refLabel = /^[0-9a-f]{40}$/i.test(gitRef) ? gitRef.slice(0, 7) : gitRef;
+      setRepoLabel(gitRef ? `${repoLabelOf(repo)} @ ${refLabel}` : repoLabelOf(repo));
       requestFit([]);
+      if (shared) restoreView(next, shared);
     } catch (err) {
       if (err.name !== 'AbortError') setError(err.message || 'Bir hata oluştu.');
     } finally {
       endJob(controller);
     }
+  };
+
+  /** Paylaşılan görünümü yeni modele uygular (analiz varsayılanlarının üstüne). */
+  const restoreView = (next, shared) => {
+    setTargetNode(shared.focus);
+    setArrangement(shared.arrangement);
+    setGrouping(shared.grouping);
+    setKeyOnly(shared.keyOnly);
+    setShowTests(shared.showTests);
+    setPage(shared.page);
+    const node = next.nodes.get(shared.selectedId);
+    if (!node) return; // bağlantıdaki yapı bu commit'te yoksa yalnızca sayfa açılır
+    setSelectedId(node.id);
+    setPinned(new Set([node.file]));
+    if (node.id !== node.file) setExpanded((prev) => new Set(prev).add(node.file));
+    const group = buildGroups(next, shared.grouping).groupOf.get(node.file);
+    if (group) setOpenGroups(new Set([group]));
+    requestFit([node.id], true);
   };
 
   const compare = async (params) => {
@@ -260,6 +293,37 @@ function Workspace() {
       endJob(controller);
     }
   };
+
+  // Bağlantıyla gelindiyse analiz kendiliğinden başlar. ref: geliştirme kipinde efekt iki
+  // kez çalışır; ikinci çağrı ilk işi iptal etmesin.
+  const openedShare = useRef(false);
+  useEffect(() => {
+    if (openedShare.current) return;
+    openedShare.current = true;
+    const shared = readShare(window.location.search);
+    // Bir sonraki turda: analiz durumu efektin gövdesinde eşzamanlı değiştirmesin
+    if (shared) setTimeout(() => analyze(shared.repoUrl, shared.ref, shared), 0);
+  });
+
+  // Adres çubuğu ekranı izler (geçmişe kayıt eklemeden)
+  const shareState = model && {
+    repoUrl: model.repoUrl,
+    ref: model.ref,
+    focus: model.targetNode,
+    page,
+    selectedId,
+    arrangement,
+    grouping,
+    keyOnly,
+    showTests
+  };
+  const shareQuery = shareState ? writeShare(shareState) : '';
+  useEffect(() => {
+    if (shareQuery) window.history.replaceState(null, '', shareQuery);
+  }, [shareQuery]);
+  // Kopyalanan bağlantı analiz edilen commit'e sabitlenir: repo ilerlese de aynı ekran açılır
+  const shareLink = () => `${window.location.origin}${window.location.pathname}${
+    writeShare({ ...shareState, ref: model.snapshot?.commit_sha || model.ref })}`;
 
   // Klavye: Esc seçimi kaldırır, 1–6 sayfalar arasında geçer, / aramaya gider
   useEffect(() => {
@@ -288,6 +352,14 @@ function Workspace() {
     toggleKind: (k) => setHiddenKinds((prev) => toggled(prev, k)),
     toggleRelation: (r) => setHiddenRelations((prev) => toggled(prev, r)),
     toggleIsolated: () => setShowIsolated((v) => !v),
+    setKeyOnly: (v) => {
+      setKeyOnly(v);
+      requestFit([]);
+    },
+    toggleTests: () => {
+      setShowTests((v) => !v);
+      requestFit([]);
+    },
     toggleImpactOnly: () => {
       setImpactOnly((v) => !v);
       requestFit([], true);
@@ -331,6 +403,10 @@ function Workspace() {
   };
 
   const layoutPending = !!view && layout?.view !== view;
+  // Haritadaki dosya sayısı (açık grupların içindekiler dahil; kapalı grup = içindeki dosyalar)
+  const shownFileCount = view
+    ? view.items.reduce((n, item) => n + (item.fileCount ?? 1), 0)
+    : 0;
   const onOverview = !!model && !model.notice && page !== 'map'; // tam sayfa (haritasız) sayfalar
   const hasDetails = !onOverview && !!(model && selectedId && model.nodes.has(selectedId));
   const reportOpen = !onOverview && !hasDetails && showReport && !!report;
@@ -360,7 +436,7 @@ function Workspace() {
   const topBar = (
     <TopBar model={model && !model.notice ? model : null} repoLabel={repoLabel}
       onSearchPick={(id) => { setPage('map'); selectAndReveal(id); }}
-      onNew={() => setNewOpen(true)} onGlossary={() => setGlossaryOpen(true)}
+      onNew={() => setNewOpen(true)} shareLink={shareLink} onGlossary={() => setGlossaryOpen(true)}
       onGuide={() => { setPage('map'); setGuideOpen((v) => !v); }} />
   );
   const loadingLayer = loading && (
@@ -392,7 +468,13 @@ function Workspace() {
         <div className={`cm-workbench${hasDetails || reportOpen ? ' has-details' : ''}${reportOpen ? ' has-report' : ''}`}>
           <PagePanel
             model={model}
-            filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, arrangement: useLanes ? 'lanes' : 'free' }}
+            filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, keyOnly, showTests,
+              arrangement: useLanes ? 'lanes' : 'free' }}
+            fileTotals={{
+              all: model.files.size,
+              tests: testCount,
+              key: Math.min(KEY_FILE_LIMIT, model.files.size - (showTests ? 0 : testCount))
+            }}
             layers={layers}
             backwardCount={useLanes ? flow.edges.filter((e) => e.data.backward).length : 0}
             actions={actions}
@@ -407,8 +489,14 @@ function Workspace() {
               <div className="cm-toolbar-info">
                 {view && (
                   <span className="cm-muted">
-                    {view.nodeCount.toLocaleString('tr-TR')} / {model.nodes.size.toLocaleString('tr-TR')} yapı gösteriliyor ·{' '}
+                    {shownFileCount.toLocaleString('tr-TR')} / {model.files.size.toLocaleString('tr-TR')} dosya gösteriliyor ·{' '}
                     {view.edges.length.toLocaleString('tr-TR')} bağlantı
+                  </span>
+                )}
+                {view && keyOnly && !impactOnly && shownFileCount < model.files.size && (
+                  <span className="cm-muted">
+                    · en önemliler{!showTests && testCount ? ', testler gizli' : ''}{' '}
+                    <button type="button" className="cm-link-btn" onClick={() => actions.setKeyOnly(false)}>Tümünü göster</button>
                   </span>
                 )}
                 {layoutPending && <span className="cm-pending">Yerleşim hesaplanıyor…</span>}

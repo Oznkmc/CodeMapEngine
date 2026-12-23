@@ -13,6 +13,8 @@
  *   6. tabloya yazan/okuyan -> Veri erişimi; tabloya eşlenen -> Model
  *   7. hiçbiri: grafta komşularının katmanından (kullananların bir sağı,
  *      kullandıklarının bir solu)
+ *   8. yine hiçbiri: başka dosya kullanıyorsa İş mantığı, yalnızca
+ *      kullanılıyorsa Altyapı; hiç bağı yoksa Diğer
  * Sağdan sola giden bağımlılık (ör. Model -> Servis) "ters yönde" sayılır.
  */
 
@@ -44,7 +46,7 @@ const WORDS = [
     'types', 'enum', 'enums', 'record', 'records', 'pojo', 'bean', 'beans']],
   ['infra', ['config', 'configuration', 'configs', 'settings', 'setting', 'util', 'utils', 'utility', 'helper',
     'helpers', 'common', 'core', 'shared', 'lib', 'libs', 'middleware', 'middlewares', 'exception', 'exceptions',
-    'error', 'errors', 'constant', 'constants', 'security', 'auth', 'system', 'support', 'infrastructure', 'infra']]
+    'error', 'errors', 'exc', 'constant', 'constants', 'security', 'auth', 'system', 'support', 'infrastructure', 'infra']]
 ];
 const WORD_LANE = new Map(WORDS.flatMap(([lane, words]) => words.map((w) => [w, lane])));
 
@@ -144,10 +146,11 @@ export function assignLayers(model) {
     for (let round = 0; round < 2; round += 1) {
       fileIds.forEach((f) => {
         if (keyOf.has(f)) return;
-        const lanesOf = (set) => Array.from(set || []).map((x) => keyOf.get(x))
-          .filter((k) => k && k !== 'test' && k !== 'db').map((k) => index.get(k));
-        const users = lanesOf(inc.get(f));
-        const uses = lanesOf(out.get(f));
+        // Altyapı her katmandan kullanılır: onu kullanmak katman hakkında bir şey söylemez
+        const lanesOf = (set, skip) => Array.from(set || []).map((x) => keyOf.get(x))
+          .filter((k) => k && !skip.includes(k)).map((k) => index.get(k));
+        const users = lanesOf(inc.get(f), ['test', 'db']);
+        const uses = lanesOf(out.get(f), ['test', 'db', 'infra']);
         let i = null;
         if (users.length && uses.length) i = Math.round((median(users) + median(uses)) / 2);
         else if (users.length) i = median(users) + 1;
@@ -155,6 +158,14 @@ export function assignLayers(model) {
         if (i !== null) keyOf.set(f, AUTO_LANES[Math.max(1, Math.min(6, i))].key);
       });
     }
+    // Hâlâ bilinmeyenler (adlandırması ipucu vermeyen kütüphane kodu): başka
+    // kaynak dosyalarını kullanıyorsa İş mantığı, yalnızca kullanılıyorsa Altyapı
+    const isSource = (x) => keyOf.get(x) !== 'test' && model.nodes.get(x)?.kind !== 'table';
+    fileIds.forEach((f) => {
+      if (keyOf.has(f) || model.nodes.get(f).kind === 'table') return;
+      if (Array.from(out.get(f) || []).some(isSource)) keyOf.set(f, 'service');
+      else if (Array.from(inc.get(f) || []).some(isSource)) keyOf.set(f, 'infra');
+    });
     fileIds.forEach((f) => { if (!keyOf.has(f)) keyOf.set(f, 'other'); });
   }
 

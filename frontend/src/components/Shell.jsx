@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BookIcon, HomeIcon, LinkIcon, LogoMark, MapIcon, PlusIcon, PulseIcon, ReportIcon, ZapIcon } from './icons.jsx';
 import SearchBox from './SearchBox.jsx';
 
@@ -11,8 +12,28 @@ const PAGES = [
   { key: 'report', label: 'Rapor', icon: ReportIcon, hint: 'PDF, HTML, Markdown, CSV olarak indir' }
 ];
 
+/** Ekranın bağlantısını panoya kopyalar; pano kapalıysa elle kopyalanacak kutu açar. */
+function ShareButton({ shareLink }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const url = shareLink();
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Bağlantıyı kopyalayın:', url);
+    }
+  };
+  return (
+    <button type="button" className="cm-topbar-btn" onClick={copy} title="Bu ekranı açan bağlantı">
+      <LinkIcon size={15} /> <span aria-live="polite">{copied ? 'Kopyalandı' : 'Paylaş'}</span>
+    </button>
+  );
+}
+
 /** Üst çubuk: marka, analiz edilen repo / commit, arama ve yardım. */
-export function TopBar({ model, repoLabel, onSearchPick, onNew, onGlossary, onGuide }) {
+export function TopBar({ model, repoLabel, onSearchPick, onNew, onGlossary, onGuide, shareLink }) {
   const sha = model?.snapshot?.commit_sha;
   return (
     <header className="cm-topbar">
@@ -33,6 +54,7 @@ export function TopBar({ model, repoLabel, onSearchPick, onNew, onGlossary, onGu
         {model && onGuide && (
           <button type="button" className="cm-topbar-btn" onClick={onGuide}>Nasıl okunur?</button>
         )}
+        {model && <ShareButton shareLink={shareLink} />}
         <button type="button" className="cm-topbar-btn" onClick={onGlossary}>
           <BookIcon size={15} /> Sözlük
         </button>

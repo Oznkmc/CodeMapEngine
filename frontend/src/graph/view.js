@@ -71,11 +71,11 @@ export function buildGroups(model, grouping) {
  * - onlyFiles verilirse yalnızca o dosyalar gösterilir ("yalnızca etki yolu").
  *
  * Seçenekler: expanded (açık dosyalar), hiddenKinds, hiddenRelations, showIsolated,
- * keepIds, grouping ({ groups, groupOf }), openGroups, onlyFiles
+ * keepIds, grouping ({ groups, groupOf }), openGroups, onlyFiles, visibleFiles
  */
 export function buildView(model, {
   expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds,
-  grouping = null, openGroups = new Set(), onlyFiles = null, layers = null
+  grouping = null, openGroups = new Set(), onlyFiles = null, visibleFiles = null, layers = null
 }) {
   const groups = grouping?.groups ?? new Map();
   const groupOf = grouping?.groupOf ?? new Map();
@@ -84,7 +84,8 @@ export function buildView(model, {
     const g = groupOf.get(fileId);
     return g && !openGroups.has(g) ? g : null;
   };
-  const shown = (fileId) => !onlyFiles || onlyFiles.has(fileId);
+  // onlyFiles: "yalnızca etki yolu"; visibleFiles: sade görünüm (graph/focus.js)
+  const shown = onlyFiles ? (fileId) => onlyFiles.has(fileId) : (fileId) => !visibleFiles || visibleFiles.has(fileId);
 
   const visibleSymbol = (id) => {
     const node = model.nodes.get(id);
@@ -158,17 +159,18 @@ export function buildView(model, {
       if (placedGroups.has(groupId)) return;
       placedGroups.add(groupId);
       const group = groups.get(groupId);
-      const symbolCount = group.files.reduce((n, f) => n + model.files.get(f).length, 0);
+      const members = group.files.filter(shown);
+      const symbolCount = members.reduce((n, f) => n + model.files.get(f).length, 0);
       if (!openGroups.has(groupId)) {
-        if (!showIsolated && !connected.has(groupId) && !group.files.some((f) => keepIds.has(f))) {
-          hiddenFiles += group.files.length;
+        if (!showIsolated && !connected.has(groupId) && !members.some((f) => keepIds.has(f))) {
+          hiddenFiles += members.length;
           return;
         }
-        items.push({ id: groupId, type: 'cluster', group, fileCount: group.files.length, symbolCount });
+        items.push({ id: groupId, type: 'cluster', group, fileCount: members.length, symbolCount });
         return;
       }
-      const children = group.files.map(fileItem).filter(Boolean);
-      items.push({ id: groupId, type: 'clusterGroup', group, children, fileCount: group.files.length, symbolCount });
+      const children = members.map(fileItem).filter(Boolean);
+      items.push({ id: groupId, type: 'clusterGroup', group, children, fileCount: members.length, symbolCount });
     });
 
   const visibleIds = new Set();

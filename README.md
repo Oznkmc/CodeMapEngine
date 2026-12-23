@@ -358,6 +358,9 @@ Ticket'ta istemci çağrısı duyarlılığı %70,9'dan %86,9'a, uç nokta duyar
   sekmeleriyle açılır, harita risk renklerine boyanır.
 - **Geçmiş ve sorgular:** reponun analiz edilmiş commit'leri ve hazır Neo4j
   sorguları kenar çubuğundan çalıştırılabilir.
+- **Paylaşılabilir bağlantı:** repo, dal, sayfa, seçim ve harita görünümü adres
+  çubuğunda durur; "Paylaş" düğmesi analiz edilen commit'e sabitlenmiş
+  bağlantıyı kopyalar.
 - **Rapor:** analiz ve etki sonuçları tek sayfalık HTML (tarayıcıdan PDF
   olarak yazdırılabilir) ya da JSON olarak indirilir.
 
