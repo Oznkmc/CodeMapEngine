@@ -1,5 +1,40 @@
 import { MarkerType } from 'reactflow';
 import { IMPACT_COLOR, relationInfo } from '../theme.js';
+import { LANE } from './layout.js';
+
+export const LANE_PREFIX = 'lane:';
+const BACKWARD_COLOR = '#D92D20';
+
+/** Şerit bantları: her şeridin kutularını kapsayan, tüm yükseklikte arka plan. */
+function laneBands(view, positions) {
+  const { lanes, laneOf } = view.layers;
+  const box = new Map();
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  view.items.forEach((item) => {
+    const p = positions.get(item.id);
+    const lane = laneOf.get(item.id);
+    if (!p || lane === undefined) return;
+    const b = box.get(lane) || { x0: Infinity, x1: -Infinity, count: 0 };
+    b.x0 = Math.min(b.x0, p.x);
+    b.x1 = Math.max(b.x1, p.x + p.width);
+    b.count += 1;
+    box.set(lane, b);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y + p.height);
+  });
+  return Array.from(box, ([lane, b]) => ({
+    id: `${LANE_PREFIX}${lane}`,
+    type: 'lane',
+    position: { x: b.x0 - LANE.pad, y: y0 - LANE.header },
+    style: { width: b.x1 - b.x0 + 2 * LANE.pad, height: y1 - y0 + LANE.header + LANE.pad },
+    zIndex: -1,
+    selectable: false,
+    draggable: false,
+    focusable: false,
+    data: { ...lanes[lane], index: lane, shown: b.count }
+  }));
+}
 
 const RANK = { high: 3, medium: 2, low: 1 };
 
@@ -30,7 +65,7 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle, o
     return state;
   };
 
-  const nodes = [];
+  const nodes = view.layers ? laneBands(view, positions) : [];
   const place = (id, parent) => {
     const pos = positions.get(id);
     if (!pos) return null;
@@ -116,11 +151,18 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle, o
     (item.children || []).forEach((child) => addFile(child, item.id));
   });
 
+  const fileOf = (id) => model.nodes.get(id)?.file;
   const edges = view.edges.map((e) => {
     const hot = !!impact && e.members.some((m) => impact.hotEdges.has(m));
     const single = e.relations.size === 1 ? e.relations.values().next().value : null;
+    // Ters yön: sağdaki katmandan soldakine (ör. Model -> Servis) ya da kural ihlali
+    const backward = !!view.layers && view.layers.isBackward(fileOf(e.source), fileOf(e.target));
     let color = single ? relationInfo(single).color : '#94A3B8';
     let opacity = 0.6;
+    if (backward) {
+      color = BACKWARD_COLOR;
+      opacity = 0.9;
+    }
     if (impact) {
       color = hot ? IMPACT_COLOR : '#CBD2DC';
       opacity = hot ? 1 : 0.18;
@@ -130,10 +172,10 @@ export function toFlow({ model, view, positions, impact, selectedId, onToggle, o
       id: e.id,
       source: e.source,
       target: e.target,
-      zIndex: hot ? 20 : 5,
+      zIndex: hot ? 20 : backward ? 10 : 5,
       animated: hot,
-      data: { relations: Array.from(e.relations), count: e.members.length },
-      style: { stroke: color, strokeWidth: width, opacity },
+      data: { relations: Array.from(e.relations), count: e.members.length, backward },
+      style: { stroke: color, strokeWidth: width, opacity, ...(backward ? { strokeDasharray: '6 4' } : {}) },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 }
     };
   });

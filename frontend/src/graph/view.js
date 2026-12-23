@@ -75,7 +75,7 @@ export function buildGroups(model, grouping) {
  */
 export function buildView(model, {
   expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds,
-  grouping = null, openGroups = new Set(), onlyFiles = null
+  grouping = null, openGroups = new Set(), onlyFiles = null, layers = null
 }) {
   const groups = grouping?.groups ?? new Map();
   const groupOf = grouping?.groupOf ?? new Map();
@@ -184,6 +184,7 @@ export function buildView(model, {
     rep,
     groups,
     hiddenFiles,
-    nodeCount: visibleIds.size
+    nodeCount: visibleIds.size,
+    layers // katman şeritleri (graph/layers.js) ya da null
   };
 }

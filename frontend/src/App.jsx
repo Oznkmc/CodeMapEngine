@@ -19,6 +19,8 @@ import { PAGE_KEYS } from './format.js';
 import PagePanel from './components/Sidebar.jsx';
 import { toFlow } from './graph/flow.js';
 import { fileHealth } from './graph/health.js';
+import { assignLayers } from './graph/layers.js';
+import ReportPage from './components/pages/ReportPage.jsx';
 import { computeImpact, impactFromReport } from './graph/impact.js';
 import { layoutView } from './graph/layout.js';
 import { buildModel } from './graph/model.js';
@@ -30,7 +32,8 @@ const AUTO_EXPAND_LIMIT = 80;
 const API_EXPAND_LIMIT = 8;
 // "Tümünü aç" bundan büyük repolarda tarayıcıyı kilitleyebilir
 const EXPAND_ALL_LIMIT = 1500;
-// Bundan çok dosyası olan repolar klasörlere gruplanmış başlar (bilişsel yük)
+// Bundan çok dosyası olan repolar klasörlere gruplanmış başlar (bilişsel yük);
+// daha küçükler katman şeritleriyle
 const AUTO_GROUP_FILES = 150;
 
 const toggled = (set, value) => {
@@ -65,6 +68,7 @@ function Workspace() {
   const [pinned, setPinned] = useState(() => new Set()); // bağlantısız olsa da gösterilecek dosyalar
   const [selectedId, setSelectedId] = useState(null);
   const [grouping, setGrouping] = useState('none');
+  const [arrangement, setArrangement] = useState('lanes'); // lanes (katman şeritleri) | free
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [impactOnly, setImpactOnly] = useState(false);
   const [layout, setLayout] = useState(null); // { model, view, positions }
@@ -80,7 +84,9 @@ function Workspace() {
     setFitRequest((prev) => ({ key: (prev?.key ?? 0) + 1, ids, withImpact }));
   }, []);
 
-  const groups = useMemo(() => buildGroups(model, grouping), [model, grouping]);
+  const layers = useMemo(() => (model && !model.notice ? assignLayers(model) : null), [model]);
+  const useLanes = arrangement === 'lanes' && !!layers;
+  const groups = useMemo(() => buildGroups(model, useLanes ? 'none' : grouping), [model, grouping, useLanes]);
   const health = useMemo(() => (model && !model.notice ? fileHealth(model) : null), [model]);
 
   // Seçim varsa seçimin etkisi; yoksa açık rapor haritada gösterilir
@@ -103,10 +109,10 @@ function Workspace() {
       model
         ? buildView(model, {
           expanded, hiddenKinds, hiddenRelations, showIsolated, keepIds: pinned,
-          grouping: groups, openGroups, onlyFiles
+          grouping: groups, openGroups, onlyFiles, layers: useLanes ? layers : null
         })
         : null,
-    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned, groups, openGroups, onlyFiles]
+    [model, expanded, hiddenKinds, hiddenRelations, showIsolated, pinned, groups, openGroups, onlyFiles, useLanes, layers]
   );
 
   // Yerleşim asenkron (ELK); yenisi gelene kadar eskisi ekranda kalır
@@ -213,7 +219,9 @@ function Workspace() {
       const initial = new Set([...focusFiles, ...apiFiles.slice(0, API_EXPAND_LIMIT * 2)]);
       setExpanded(new Set(next.nodes.size <= AUTO_EXPAND_LIMIT ? next.files.keys() : initial));
       setPinned(new Set());
-      const startGrouping = next.files.size > AUTO_GROUP_FILES ? 'folder' : 'none';
+      const large = next.files.size > AUTO_GROUP_FILES;
+      const startGrouping = large ? 'folder' : 'none';
+      setArrangement(large ? 'free' : 'lanes');
       const startGroups = buildGroups(next, startGrouping);
       setGrouping(startGrouping);
       // Gruplar kapalı başlar (servisler / klasörler arası genel görünüm); yalnızca odak açılır
@@ -253,7 +261,7 @@ function Workspace() {
     }
   };
 
-  // Klavye: Esc seçimi kaldırır, 1–5 sayfalar arasında geçer, / aramaya gider
+  // Klavye: Esc seçimi kaldırır, 1–6 sayfalar arasında geçer, / aramaya gider
   useEffect(() => {
     const onKey = (e) => {
       const typing = e.target.closest?.('input, textarea, select');
@@ -283,6 +291,11 @@ function Workspace() {
     toggleImpactOnly: () => {
       setImpactOnly((v) => !v);
       requestFit([], true);
+    },
+    setArrangement: (a) => {
+      setArrangement(a);
+      setOpenGroups(new Set());
+      requestFit([]);
     },
     setGrouping: (g) => {
       setGrouping(g);
@@ -379,7 +392,9 @@ function Workspace() {
         <div className={`cm-workbench${hasDetails || reportOpen ? ' has-details' : ''}${reportOpen ? ' has-report' : ''}`}>
           <PagePanel
             model={model}
-            filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly }}
+            filters={{ hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, arrangement: useLanes ? 'lanes' : 'free' }}
+            layers={layers}
+            backwardCount={useLanes ? flow.edges.filter((e) => e.data.backward).length : 0}
             actions={actions}
             hasImpact={!!impact}
             hiddenFiles={view?.hiddenFiles ?? 0}
@@ -418,12 +433,12 @@ function Workspace() {
                 pending={layoutPending}
               />
               {!impact && !guideOpen && flow.nodes.length > 0 && (
-                <div className="cm-canvas-hint">
+                <div className={`cm-canvas-hint${view?.layers ? ' is-low' : ''}`}>
                   Bir kutuya tıklayın: onu değiştirirseniz nelerin etkileneceği kırmızıyla görünür.
                 </div>
               )}
               {impact && !guideOpen && (
-                <div className="cm-canvas-legend" aria-label="Renklerin anlamı">
+                <div className={`cm-canvas-legend${view?.layers ? ' is-low' : ''}`} aria-label="Renklerin anlamı">
                   <span><i className="cm-swatch is-selected" /> seçilen / değişen</span>
                   <span><i className="cm-swatch is-affected" /> etkilenen</span>
                   <span><i className="cm-swatch is-dim" /> ilgisiz</span>
@@ -474,6 +489,10 @@ function Workspace() {
               <HealthPage key={pageKey} model={model} health={health} repoUrl={repoUrl} onSelect={pickFromOverview} />
             )}
             {page === 'links' && <LinksPage key={pageKey} model={model} onSelect={pickFromOverview} />}
+            {page === 'report' && (
+              <ReportPage key={pageKey} model={model} health={health} layers={layers} repoLabel={repoLabel}
+                report={report} accuracy={accuracy} />
+            )}
             {page === 'impact' && (
               <ImpactPage key={pageKey} model={model} onSelect={pickFromOverview} onShowOnMap={pickFromOverview}
                 impactProps={impactProps} accuracy={accuracy} setAccuracy={setAccuracy}

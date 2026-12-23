@@ -1,13 +1,14 @@
-import { BookIcon, HomeIcon, LinkIcon, LogoMark, MapIcon, PlusIcon, PulseIcon, ZapIcon } from './icons.jsx';
+import { BookIcon, HomeIcon, LinkIcon, LogoMark, MapIcon, PlusIcon, PulseIcon, ReportIcon, ZapIcon } from './icons.jsx';
 import SearchBox from './SearchBox.jsx';
 
 const PAGES = [
-  // Sıra klavye kısayollarıyla aynıdır (1–5)
+  // Sıra klavye kısayollarıyla aynıdır (1–6)
   { key: 'overview', label: 'Genel bakış', icon: HomeIcon, hint: 'Projenin durumu tek ekranda' },
   { key: 'map', label: 'Kod haritası', icon: MapIcon, hint: 'Dosyalar, sınıflar ve bağımlılıklar' },
   { key: 'impact', label: 'Değişiklik etkisi', icon: ZapIcon, hint: 'İki sürümü karşılaştır' },
   { key: 'links', label: 'API ve veri', icon: LinkIcon, hint: 'Servisler arası çağrılar ve tablolar' },
-  { key: 'quality', label: 'Kod sağlığı', icon: PulseIcon, hint: 'Bakımı zorlaştıran yerler' }
+  { key: 'quality', label: 'Kod sağlığı', icon: PulseIcon, hint: 'Bakımı zorlaştıran yerler' },
+  { key: 'report', label: 'Rapor', icon: ReportIcon, hint: 'PDF, HTML, Markdown, CSV olarak indir' }
 ];
 
 /** Üst çubuk: marka, analiz edilen repo / commit, arama ve yardım. */
@@ -59,7 +60,7 @@ export function NavRail({ page, onPage, badges = {}, available = {} }) {
       ))}
       <div className="cm-nav-foot">
         <div className="cm-nav-foot-title">Kısayollar</div>
-        <div><kbd>1</kbd>–<kbd>5</kbd> sayfalar</div>
+        <div><kbd>1</kbd>–<kbd>6</kbd> sayfalar</div>
         <div><kbd>/</kbd> arama · <kbd>Esc</kbd> seçimi kaldır</div>
       </div>
     </nav>

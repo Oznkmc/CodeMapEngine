@@ -69,8 +69,56 @@ export function AnalyzeForm({ repoUrl, setRepoUrl, branch, setBranch, targetNode
 
 const GROUPINGS = [['none', 'Yok'], ['folder', 'Klasör'], ['module', 'Modül']];
 
+/** Düzen: katman şeritleri ya da serbest akış; şeritlerin listesi ve ters yönlü bağımlılık sayısı. */
+export function Arrangement({ layers, arrangement, onChange, backwardCount }) {
+  if (!layers) return null;
+  const lanes = arrangement === 'lanes';
+  return (
+    <Section title="Düzen" help="layers"
+      intro={lanes
+        ? 'Dosyalar mimari katmanlarına göre sütunlara dizildi; bağımlılıklar soldan sağa akar.'
+        : 'Dosyalar bağımlılıklarına göre serbestçe yerleşir.'}>
+      <div className="cm-segment">
+        <button type="button" className={lanes ? 'is-active' : ''} onClick={() => onChange('lanes')}
+          title="Katmanlar soldan sağa: Testler, Arayüz, API, İş mantığı, Veri erişimi, Model, Altyapı, Veritabanı">
+          Katman şeritleri
+        </button>
+        <button type="button" className={!lanes ? 'is-active' : ''} onClick={() => onChange('free')}
+          title="Katman gözetmeden, bağımlılıklara göre otomatik yerleşim">
+          Serbest akış
+        </button>
+      </div>
+      {lanes && (
+        <>
+          <ol className="cm-lane-list">
+            {layers.lanes.map((l, i) => (
+              <li key={l.key} title={l.hint}>
+                <span className="cm-lane-index">{i + 1}</span>
+                <span className="cm-lane-list-label">{l.label}</span>
+                <span className="cm-muted">{l.files}</span>
+              </li>
+            ))}
+          </ol>
+          <div className={`cm-backward${backwardCount ? ' is-on' : ''}`}>
+            <span className="cm-backward-line" aria-hidden="true" />
+            {backwardCount
+              ? <span><strong>{backwardCount}</strong> ters yönde bağımlılık: sağdaki katman soldakini kullanıyor</span>
+              : <span>Ters yönde bağımlılık yok; katmanlar düzgün akıyor</span>}
+          </div>
+          <p className="cm-hint cm-hint-small">
+            {layers.source === 'architecture'
+              ? 'Katmanlar reponun architecture.yml dosyasından okundu; kırmızı kesikli çizgiler kural ihlalidir.'
+              : 'Katmanlar dosya adı, klasör, uç nokta ve tablo erişiminden otomatik çıkarıldı. Reponun kökündeki architecture.yml varsa o kullanılır.'}
+          </p>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact }) {
-  const { hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly } = filters;
+  const { hiddenKinds, hiddenRelations, showIsolated, grouping, impactOnly, arrangement } = filters;
+  const lanes = arrangement === 'lanes';
   const hasModules = (model.metrics?.modules || []).length > 0;
   const relations = RELATION_ORDER.filter((r) => model.stats.relationCounts[r])
     .concat(Object.keys(model.stats.relationCounts).filter((r) => !RELATIONS[r]));
@@ -92,14 +140,15 @@ export function ViewOptions({ model, filters, actions, hiddenFiles, hasImpact })
       <div className="cm-subhead">Dosyaları grupla<InfoTip term="grouping" /></div>
       <div className="cm-segment">
         {GROUPINGS.map(([key, label]) => (
-          <button key={key} type="button" className={grouping === key ? 'is-active' : ''}
-            disabled={key === 'module' && !hasModules}
+          <button key={key} type="button" className={!lanes && grouping === key ? 'is-active' : ''}
+            disabled={lanes || (key === 'module' && !hasModules)}
             title={key === 'module' ? 'Birbirine yoğun bağlı dosyalar bir arada' : key === 'folder' ? 'Aynı klasördeki dosyalar bir arada' : 'Her dosya ayrı kutu'}
             onClick={() => actions.setGrouping(key)}>
             {label}
           </button>
         ))}
       </div>
+      {lanes && <p className="cm-hint cm-hint-small" style={{ margin: '6px 0 0' }}>Gruplama serbest akış düzeninde kullanılabilir.</p>}
       <label className="cm-check" style={{ marginTop: 8 }}>
         <input type="checkbox" checked={impactOnly} disabled={!hasImpact} onChange={actions.toggleImpactOnly} />
         Yalnızca seçilen yapıdan etkilenenleri göster
@@ -188,7 +237,7 @@ export function Hotspots({ model, onSelect, selectedId }) {
 }
 
 /** Kod haritası sayfasının sol paneli: nereden başlanacağı ve görünüm seçenekleri. */
-export default function PagePanel({ model, filters, actions, hiddenFiles, onSelect, selectedId, hasImpact }) {
+export default function PagePanel({ model, filters, actions, hiddenFiles, onSelect, selectedId, hasImpact, layers, backwardCount }) {
   return (
     <aside className="cm-panel" aria-label="Kod haritası">
       <header className="cm-panel-head">
@@ -196,6 +245,8 @@ export default function PagePanel({ model, filters, actions, hiddenFiles, onSele
         <p>Bir kutuya tıklayın: değişirse nelerin etkileneceği kırmızıyla görünür.</p>
       </header>
       <div className="cm-panel-scroll">
+        <Arrangement layers={layers} arrangement={filters.arrangement} onChange={actions.setArrangement}
+          backwardCount={backwardCount} />
         <Hotspots model={model} onSelect={onSelect} selectedId={selectedId} />
         <ViewOptions model={model} filters={filters} actions={actions} hiddenFiles={hiddenFiles} hasImpact={hasImpact} />
       </div>

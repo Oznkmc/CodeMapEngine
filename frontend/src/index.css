@@ -1105,3 +1105,95 @@ kbd {
 }
 .cm-card-report .cm-report-summary { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .cm-card-report .cm-details-scroll { max-height: 640px; }
+
+/* ------------------------------------------------------------------ */
+/*  Katman şeritleri                                                   */
+/* ------------------------------------------------------------------ */
+.react-flow__node-lane { pointer-events: none; }
+.cm-lane {
+  width: 100%; height: 100%; padding: 14px 16px;
+  border-radius: 18px; border: 1px solid transparent;
+}
+.cm-lane.lane-even { background: rgba(224, 231, 255, 0.5); border-color: rgba(165, 180, 252, 0.45); }
+.cm-lane.lane-odd { background: rgba(228, 231, 236, 0.6); border-color: rgba(208, 213, 221, 0.7); }
+.cm-lane-hint { font-size: 13px; color: #667085; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-lane-index {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  font-size: 11.5px; font-weight: 700; color: #fff; background: #344054; border-radius: 6px;
+}
+.cm-lane-headers { position: absolute; z-index: 6; top: 0; left: 0; right: 0; height: 40px; pointer-events: none; overflow: hidden; }
+.cm-lane-header {
+  position: absolute; top: 6px; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 9px;
+  overflow: hidden; white-space: nowrap; border-radius: 8px; box-shadow: var(--shadow-sm);
+  background: rgba(255, 255, 255, 0.94); border: 1px solid var(--border);
+}
+.cm-lane-header.lane-even { border-top: 3px solid #818cf8; }
+.cm-lane-header.lane-odd { border-top: 3px solid #98a2b3; }
+.cm-lane-header .cm-lane-index { width: 18px; height: 18px; font-size: 10px; border-radius: 5px; }
+.cm-lane-label { font-size: 12.5px; font-weight: 650; color: #101828; overflow: hidden; text-overflow: ellipsis; }
+.cm-lane-count { margin-left: auto; font-size: 11px; color: #667085; }
+.cm-canvas-hint.is-low, .cm-canvas-legend.is-low { top: 50px; }
+
+.cm-lane-list { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.cm-lane-list li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.cm-lane-list .cm-lane-index { width: 18px; height: 18px; font-size: 10px; border-radius: 5px; }
+.cm-lane-list-label { flex: 1; color: var(--text-2); }
+.cm-backward {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.4;
+  color: #067647; background: #ecfdf3; border-radius: 8px;
+}
+.cm-backward.is-on { color: #b42318; background: #fef3f2; }
+.cm-backward-line { flex: none; width: 22px; height: 0; border-top: 2px dashed currentColor; }
+
+/* ------------------------------------------------------------------ */
+/*  Rapor sayfası                                                      */
+/* ------------------------------------------------------------------ */
+.cm-report-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.cm-report-stage {
+  min-width: 0; padding: 24px; display: flex; justify-content: center;
+  background: #e9ecf1; border: 1px solid var(--border); border-radius: 14px;
+  background-image: radial-gradient(rgba(16, 24, 40, 0.06) 1px, transparent 1px); background-size: 14px 14px;
+}
+.cm-report-frame { position: relative; overflow: hidden; }
+.cm-report-frame iframe { display: block; border: 0; transform-origin: 0 0; background: transparent; }
+.cm-report-tools { position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; }
+.cm-report-tools .cm-card { margin: 0; }
+.cm-export-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.cm-export {
+  width: 100%; display: flex; align-items: center; gap: 11px; padding: 9px 11px; text-align: left; cursor: pointer;
+  color: var(--text-2); background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.cm-export:hover:not(:disabled) { border-color: #a4bcfd; box-shadow: 0 2px 8px rgba(79, 70, 229, 0.12); transform: translateY(-1px); }
+.cm-export:disabled { opacity: .5; cursor: not-allowed; }
+.cm-export.is-primary { border-color: #c7d2fe; background: linear-gradient(180deg, #f5f7ff, #fff); }
+.cm-export-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cm-export-text b { font-size: 13px; color: var(--text); }
+.cm-export-text span { font-size: 11.5px; color: #667085; }
+.cm-export-badge {
+  flex: none; width: 38px; height: 44px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+  font: 700 9.5px/1 ui-monospace, Consolas, monospace; letter-spacing: .04em; text-transform: uppercase; color: #fff;
+  border-radius: 4px 12px 4px 4px; position: relative;
+}
+.cm-export-badge::before { content: ""; position: absolute; top: 9px; left: 8px; right: 8px; height: 2px; background: rgba(255,255,255,.55); box-shadow: 0 5px 0 rgba(255,255,255,.4), 0 10px 0 rgba(255,255,255,.3); border-radius: 1px; }
+.cm-export-badge.ext-pdf { background: #d92d20; }
+.cm-export-badge.ext-html { background: #4f46e5; }
+.cm-export-badge.ext-md { background: #344054; }
+.cm-export-badge.ext-csv { background: #079455; }
+.cm-export-badge.ext-json { background: #b54708; }
+.cm-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.cm-field em { font-style: normal; font-weight: 400; color: #98a2b3; }
+.cm-field .cm-input { width: 100%; font-weight: 400; }
+.cm-field textarea.cm-input { resize: vertical; min-height: 64px; font: inherit; font-weight: 400; line-height: 1.45; padding: 8px 10px; }
+.cm-section-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.cm-section-list li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.cm-section-list li:last-child { border-bottom: 0; }
+.cm-section-list .cm-check { align-items: flex-start; }
+.cm-section-list .cm-check > span { display: flex; flex-direction: column; }
+.cm-section-list .cm-check b { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.cm-section-list .cm-muted { font-size: 11.5px; }
+.cm-check-line { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+@media (max-width: 1280px) {
+  .cm-report-layout { grid-template-columns: 1fr; }
+  .cm-report-tools { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+}

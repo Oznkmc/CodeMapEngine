@@ -93,5 +93,9 @@ export const GLOSSARY = {
   grouping: {
     term: 'Gruplama',
     text: 'Büyük projelerde dosyalar klasöre ya da modül kümesine göre kutulara toplanır; bir kutuya tıklayınca içi açılır.'
+  },
+  layers: {
+    term: 'Katman şeritleri',
+    text: 'Dosyalar mimari katmanlarına göre soldan sağa sütunlara dizilir: Testler, Arayüz, Giriş (API), İş mantığı, Veri erişimi, Model, Altyapı, Veritabanı. Sağlıklı bir mimaride bağımlılıklar soldan sağa akar; sağdaki bir katmanın soldakini kullanması (ör. modelin servisi çağırması) kırmızı kesikli çizgiyle gösterilir.'
   }
 };

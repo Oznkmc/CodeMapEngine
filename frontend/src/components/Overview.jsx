@@ -3,7 +3,6 @@ import { isTopLevel } from '../graph/model.js';
 import { KINDS } from '../theme.js';
 import { InfoTip } from './Help.jsx';
 import { ArrowRight, DownloadIcon } from './icons.jsx';
-import { reportUrl } from '../api.js';
 import Treemap from './Treemap.jsx';
 import { Kpi, Pill } from './ui.jsx';
 import { fmt, pct } from '../format.js';
@@ -51,11 +50,9 @@ export default function Overview({ model, health, repoLabel, onSelect, onPage })
           </div>
         </div>
         <div className="cm-head-actions">
-          {model.jobId && (
-            <a className="cm-btn cm-btn-secondary" href={reportUrl(model.jobId, 'html')} target="_blank" rel="noreferrer">
-              <DownloadIcon size={15} /> Rapor
-            </a>
-          )}
+          <button type="button" className="cm-btn cm-btn-secondary" onClick={() => onPage('report')}>
+            <DownloadIcon size={15} /> Rapor (PDF)
+          </button>
           <button type="button" className="cm-btn cm-btn-primary" onClick={() => onPage('map')}>
             Haritada keşfet <ArrowRight size={15} />
           </button>

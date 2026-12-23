@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
-import ReactFlow, { Background, Controls, MiniMap, useReactFlow } from 'reactflow';
+import ReactFlow, { Background, Controls, MiniMap, useReactFlow, useStore } from 'reactflow';
 import { IMPACT_COLOR, KINDS } from '../theme.js';
-import { ClusterGroupNode, ClusterNode, FileNode, GroupNode, SymbolNode } from './nodes.jsx';
+import { ClusterGroupNode, ClusterNode, FileNode, GroupNode, LaneNode, SymbolNode } from './nodes.jsx';
 
 const NODE_TYPES = {
-  file: FileNode, fileGroup: GroupNode, symbol: SymbolNode, cluster: ClusterNode, clusterGroup: ClusterGroupNode
+  file: FileNode, fileGroup: GroupNode, symbol: SymbolNode, cluster: ClusterNode, clusterGroup: ClusterGroupNode,
+  lane: LaneNode
 };
 const MIN_ZOOM = 0.05;
 
@@ -37,12 +38,38 @@ function boundsOf(list, byId) {
 }
 
 function miniMapColor(node) {
+  if (node.type === 'lane') return 'rgba(228, 231, 236, 0.5)';
   const state = node.data?.state;
   if (state === 'affected') return IMPACT_COLOR;
   if (state === 'selected' || state === 'seed') return '#4F46E5';
   if (node.type === 'fileGroup' || node.type === 'clusterGroup') return '#E4E7EC';
   if (node.type === 'cluster') return '#98A2B3';
   return (KINDS[node.data?.info?.kind] || KINDS.unknown).color;
+}
+
+/**
+ * Şerit başlıkları: haritanın üstünde sabit bir çubuk. Konum ve genişlik
+ * yakınlaştırmayla birlikte değişir, yazı boyutu değişmez; uzaktan bakınca da
+ * hangi sütunun hangi katman olduğu okunur.
+ */
+function LaneHeaders({ lanes }) {
+  const [tx, , zoom] = useStore((s) => s.transform);
+  if (!lanes.length) return null;
+  return (
+    <div className="cm-lane-headers" aria-hidden="true">
+      {lanes.map((l) => {
+        const width = l.style.width * zoom;
+        return (
+          <div key={l.id} className={`cm-lane-header lane-${l.data.index % 2 ? 'odd' : 'even'}`}
+            style={{ left: l.position.x * zoom + tx, width }} title={`${l.data.label}: ${l.data.hint}`}>
+            <span className="cm-lane-index">{l.data.index + 1}</span>
+            {width > 70 && <span className="cm-lane-label">{l.data.label}</span>}
+            {width > 170 && <span className="cm-lane-count">{l.data.shown} dosya</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -98,7 +125,7 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
-        onNodeClick={(_, node) => onNodeClick(node.id)}
+        onNodeClick={(_, node) => { if (node.type !== 'lane') onNodeClick(node.id); }}
         onPaneClick={onPaneClick}
         nodesConnectable={false}
         onlyRenderVisibleElements
@@ -109,6 +136,7 @@ export default function GraphCanvas({ nodes, edges, onNodeClick, onPaneClick, fi
         <Background variant="dots" gap={20} size={1.2} color="#D0D5DD" />
         <Controls showInteractive={false} position="bottom-left" />
         <MiniMap pannable zoomable nodeColor={miniMapColor} nodeStrokeWidth={0} maskColor="rgba(246,247,249,0.75)" />
+        <LaneHeaders lanes={nodes.filter((n) => n.type === 'lane')} />
       </ReactFlow>
     </div>
   );

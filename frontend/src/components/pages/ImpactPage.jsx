@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { computeImpact } from '../../graph/impact.js';
+import { computeImpact, widestImpact } from '../../graph/impact.js';
 import { isTopLevel } from '../../graph/model.js';
 import { KINDS } from '../../theme.js';
 import { ChangeImpact, Confidence } from '../AnalysisPanels.jsx';
@@ -119,17 +119,7 @@ function Picker({ model, value, onPick }) {
 }
 
 export default function ImpactPage({ model, onSelect, onShowOnMap, impactProps, accuracy, setAccuracy, report, onShowReportOnMap }) {
-  // Etki alanı en geniş dosyalar: en çok bağımlısı olan adaylar arasında hesaplanır
-  const leaders = useMemo(() => {
-    const files = Array.from(model.files.keys()).filter((id) => model.nodes.get(id).kind === 'file')
-      .sort((a, b) => (model.nodes.get(b).metrics?.ca ?? 0) - (model.nodes.get(a).metrics?.ca ?? 0))
-      .slice(0, LEADER_CANDIDATES);
-    return files.map((id) => {
-      const imp = computeImpact(model, id);
-      return { id, name: model.nodes.get(id).fileName, files: imp?.fileCount || 0,
-        high: imp?.riskCounts.high || 0, symbols: imp?.distance.size || 0 };
-    }).filter((x) => x.files > 0).sort((a, b) => b.files - a.files || b.high - a.high).slice(0, 8);
-  }, [model]);
+  const leaders = useMemo(() => widestImpact(model, 8, LEADER_CANDIDATES), [model]);
 
   const [target, setTarget] = useState(() => leaders[0]?.id || null);
   const impact = useMemo(() => computeImpact(model, target), [model, target]);

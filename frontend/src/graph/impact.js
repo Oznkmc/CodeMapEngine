@@ -181,3 +181,21 @@ export function impactFromReport(model, report) {
   const files = new Set(Array.from(distance.keys()).map((id) => model.nodes.get(id).file));
   return { seeds, distance, score, risk, riskCounts, hotEdges, fileCount: files.size, fromReport: true };
 }
+
+/**
+ * Etki alanı en geniş dosyalar: en çok bağımlısı olan adaylar (candidates)
+ * arasında her biri için etki hesaplanır, etkilenen dosya sayısına göre sıralanır.
+ */
+export function widestImpact(model, n = 8, candidates = 40) {
+  return Array.from(model.files.keys()).filter((id) => model.nodes.get(id).kind === 'file')
+    .sort((a, b) => (model.nodes.get(b).metrics?.ca ?? 0) - (model.nodes.get(a).metrics?.ca ?? 0))
+    .slice(0, candidates)
+    .map((id) => {
+      const imp = computeImpact(model, id);
+      return { id, name: model.nodes.get(id).fileName, files: imp?.fileCount || 0,
+        high: imp?.riskCounts.high || 0, symbols: imp?.distance.size || 0 };
+    })
+    .filter((x) => x.files > 0)
+    .sort((a, b) => b.files - a.files || b.high - a.high)
+    .slice(0, n);
+}

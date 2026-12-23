@@ -54,6 +54,14 @@ const CLUSTER_OPTIONS = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '64'
 };
 
+// Katman şeritleri: her şerit bir ELK bölümü (partition); bölümler soldan sağa dizilir
+const LANE_OPTIONS = {
+  'elk.partitioning.activate': 'true',
+  'elk.aspectRatio': '1.2',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '120'
+};
+export const LANE = { header: 64, pad: 24 };
+
 function toElk(item) {
   if (item.type === 'file') return { id: item.id, ...SIZES.file };
   if (item.type === 'cluster') return { id: item.id, ...SIZES.cluster };
@@ -73,11 +81,17 @@ const countNodes = (n) => 1 + (n.children || []).reduce((s, c) => s + countNodes
 /** Dönüş: Map(id -> { x, y, width, height, parent }) ; çocuk konumları ebeveyne görelidir. */
 export async function layoutView(view) {
   const children = view.items.map(toElk);
+  if (view.layers) {
+    children.forEach((c) => {
+      const lane = view.layers.laneOf.get(c.id);
+      if (lane !== undefined) c.layoutOptions = { ...(c.layoutOptions || {}), 'elk.partitioning.partition': String(lane) };
+    });
+  }
 
   const edges = view.edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] }));
   const run = (placement) => getElk().layout({
     id: 'root',
-    layoutOptions: { ...ROOT_OPTIONS, 'elk.layered.nodePlacement.strategy': placement },
+    layoutOptions: { ...ROOT_OPTIONS, ...(view.layers ? LANE_OPTIONS : {}), 'elk.layered.nodePlacement.strategy': placement },
     children,
     edges
   });

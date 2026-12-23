@@ -202,3 +202,12 @@ export function SymbolNode({ data }) {
     </div>
   );
 }
+
+/** Katman şeridi: arka plan bandı, üstte katman adı ve dosya sayısı. */
+export function LaneNode({ data }) {
+  return (
+    <div className={`cm-lane lane-${data.index % 2 ? 'odd' : 'even'}`}>
+      <div className="cm-lane-hint">{data.hint}</div>
+    </div>
+  );
+}
